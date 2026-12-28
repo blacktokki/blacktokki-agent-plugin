@@ -12,7 +12,7 @@
 | 목적 | 파일 |
 | --- | --- |
 | 플러그인 이름, 버전과 표시 정보 | `plugin.json` |
-| 사용자 단위 설치와 저장소별 배포 범위 | `marketplace.json`, `.agents/plugins/marketplace.json`, `.gitattributes` |
+| 사용자 단위 설치와 저장소별 배포 범위 | `marketplace.json`, `.agents/plugins/marketplace.json`, `.gitattributes`, `scripts/project-plugin.mjs` |
 | 내장 스킬의 판단 기준, 호출 예시와 보조 자료 | `skills/<스킬명>/SKILL.md`, 같은 폴더의 `agents/openai.yaml`과 `references/` |
 | 외부 스킬의 원본, 버전, 설치 동작 | `rules/external-skills.json`, `hooks/hooks.json`, `scripts/ensure-skills.mjs`, `scripts/lib/project-skills.mjs` |
 | Git 원본 및 작업 트리 판별, 변경 전후 스냅샷 | `scripts/lib/repositories.mjs`, `scripts/snapshot-repository.mjs` |
@@ -105,5 +105,5 @@ node scripts/evaluate-harness.mjs check
 1. `plugin.json`의 `version`, 변경 이력과 릴리스 태그(`v`와 버전 번호)가 일치하는지 확인한다. 외부 스킬의 고정 커밋과 라이선스도 확인한다.
 2. 공개할 파일과 과거 이력을 검토하고 [완료 확인](#완료-확인)의 검사를 실행한다. 관리자 로컬 환경의 `node --test scripts/__tests__/portability.test.mjs` 결과에서 검사 대상 파일 수와 사용처 검사 생략 여부를 확인한다.
 3. 배포 주소와 태그가 확정되면 [설치 예시](README.md#설치-방식-선택)를 실제 주소와 대조한다. `npx plugins`가 읽는 루트 `marketplace.json`의 문자열 경로와 `.agents/plugins/marketplace.json`의 로컬 경로가 같은 매니페스트를 가리키는지 확인한다.
-4. 격리한 사용자 홈에서 두 방식을 따로 시험한다. 사용자 단위 설치는 다른 저장소에서도 내장 스킬 3개가 보이고 세션 시작 훅은 읽기 전용이어야 한다. 저장소별 설치는 `npx giget`으로 내려받은 작업 트리에서만 내장 스킬이 보여야 한다. 압축본에 스킬의 참조 문서와 실행 파일이 포함되고 개발 지침과 테스트는 제외되는지 확인한다.
+4. 격리한 사용자 홈에서 두 방식을 따로 시험한다. 사용자 단위 설치는 다른 저장소에서도 내장 스킬 3개가 보이고 세션 시작 훅은 읽기 전용이어야 한다. 저장소별 설치는 `npx giget`으로 내려받은 플러그인을 프로젝트 마켓플레이스에 등록하고 실행 프로세스에서만 켠다. 설치 후 호스트의 플러그인 목록에서 설치·활성 상태를 확인하고, 플러그인 소속 스킬 3개와 세션 시작 훅 1개를 대조한다. 기존 마켓플레이스 보존, TOML 미변경, 일반 세션 및 다른 작업 트리로의 노출 여부도 확인한다. 압축본에 스킬의 참조 문서와 실행 파일이 포함되고 개발 지침과 테스트는 제외되는지 확인한다.
 5. 플러그인 개발 저장소와 사용처에서 외부 스킬 4개가 첫 사용 시 올바른 위치에 생기는지 확인한다. 재실행 시 빠진 스킬만 복구하고 기존 편집이 유지되어야 한다.

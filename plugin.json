@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "blacktokki-agent-plugin",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Git 작업 트리에서 구현 방안을 비교하고 변경 코드를 리뷰하며 주간 작업 내역을 요약합니다.",
   "author": { "name": "Blacktokki" },
   "repository": "https://github.com/blacktokki/blacktokki-agent-plugin",

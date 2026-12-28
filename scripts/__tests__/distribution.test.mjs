@@ -19,32 +19,35 @@ test("설치 도구와 에이전트가 같은 이름과 경로로 플러그인�
   assert.deepEqual(catalog.plugins[0].source, { source: "local", path: cli.plugins[0].source });
 });
 
-test("빠른 시작은 사용자 단위 설치와 프로젝트 설정이 필요 없는 저장소별 설치를 안내한다", () => {
+test("두 범위 모두 플러그인으로 설치하고 저장소별 활성화는 실행 명령으로 한정한다", () => {
   const start = read("README.md").split("## 일반적인 작업 흐름")[0];
   const source = "blacktokki/" + manifest.name;
   assert.equal(manifest.repository, "https://github.com/" + source);
-  const destination = ".agents/skills/" + manifest.name;
+  const destination = ".agents/plugins/" + manifest.name + "/plugin";
   const commands = start.split("\n").filter((line) => line.startsWith("npx "));
   assert.deepEqual(commands, [
     "npx plugins add " + source + " --target codex",
     "npx giget@latest gh:" + source + " " + destination,
   ]);
+  const launch = "node " + destination + "/scripts/project-plugin.mjs";
+  assert.ok(start.split("\n").includes(launch + " --install"));
+  assert.ok(start.split("\n").includes(launch));
   assert.ok(start.includes("node " + destination + "/scripts/ensure-skills.mjs ."));
-  assert.doesNotMatch(start, /config\.toml|source_type\s*=/u);
+  assert.doesNotMatch(start, /source_type\s*=|npx giget[^\n]*\.agents\/skills\//u);
 });
 
 test("Git 압축본은 개발 지침과 테스트를 제외하고 스킬의 실행 파일과 문서 링크를 보존한다", (t) => {
   const base = realpathSync(mkdtempSync(join(tmpdir(), "plugin-archive-")));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const source = join(base, "source"), project = join(base, "project");
-  const installed = join(project, ".agents/skills", manifest.name);
+  const installed = join(project, ".agents/plugins", manifest.name, "plugin");
   const env = gitEnvironment();
   const git = (...args) => execFileSync("git", args, { cwd: base, env, stdio: "pipe" });
   git("init", "-q", source);
   git("init", "-q", "-b", "main", project);
   // 로컬 기록이나 내려받은 외부 스킬을 임시 Git 원본에 복사하지 않는다.
   const names = ["make-weekly-summary", "open-code-review-custom", "review-work-approach"];
-  for (const path of [".gitattributes", ".github", "AGENTS.md", "docs/decisions", "evals",
+  for (const path of [".gitattributes", ".agents/plugins/marketplace.json", ".github", "AGENTS.md", "docs/decisions", "evals",
     "plugin.json", "hooks", "scripts", "rules", ...names.map((name) => "skills/" + name)]) {
     cpSync(join(root, path), join(source, path), { recursive: true });
   }
@@ -65,12 +68,14 @@ test("Git 압축본은 개발 지침과 테스트를 제외하고 스킬의 실�
       assert.ok(existsSync(resolve(skill, path)), path);
     }
   }
-  for (const path of ["plugin.json", "scripts/ensure-skills.mjs", "scripts/lib/project-skills.mjs",
+  for (const path of ["plugin.json", ".agents/plugins/marketplace.json", "hooks/hooks.json",
+    "scripts/project-plugin.mjs", "scripts/ensure-skills.mjs", "scripts/lib/project-skills.mjs",
     "scripts/snapshot-repository.mjs", "rules/external-skills.json"]) {
     assert.ok(existsSync(join(installed, path)), path);
   }
   const output = execFileSync(process.execPath, [join(installed, "scripts/worklog.mjs"), "path", "."],
     { cwd: project, env, encoding: "utf8" });
   assert.equal(JSON.parse(output).repository, "project");
-  assert.equal(existsSync(join(project, ".agents/plugins")), false);
+  assert.equal(existsSync(join(project, ".agents/skills")), false);
+  assert.equal(existsSync(join(project, ".agents/plugins", manifest.name, "skills")), false);
 });

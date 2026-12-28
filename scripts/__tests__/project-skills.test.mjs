@@ -30,7 +30,7 @@ function fixture(t, { local = false } = {}) {
   commit(project);
   const tree = join(base, "feature tree");
   git(project, "worktree", "add", "-qb", "feature", tree);
-  const installation = local ? join(tree, ".agents/skills/blacktokki-agent-plugin") : join(base, "plugin cache");
+  const installation = local ? join(tree, ".agents/plugins/blacktokki-agent-plugin/plugin") : join(base, "plugin cache");
   const cwd = join(tree, "src");
   mkdirSync(cwd);
   const skills = join(tree, ".agents", "plugins", "blacktokki-agent-plugin", "skills");
@@ -81,15 +81,14 @@ function fixture(t, { local = false } = {}) {
 test("저장소별 설치본에서 직접 준비해도 외부 스킬은 해당 작업 트리의 전용 경로에만 생긴다", (t) => {
   const f = fixture(t, { local: true });
   const config = join(f.tree, ".codex/config.toml");
-  write(config, "# existing settings\n");
   delete f.env.PLUGIN_ROOT;
   assert.equal(existsSync(f.skills), false);
-  const result = spawnSync(process.execPath, [".agents/skills/blacktokki-agent-plugin/scripts/ensure-skills.mjs", "."],
+  const result = spawnSync(process.execPath, [".agents/plugins/blacktokki-agent-plugin/plugin/scripts/ensure-skills.mjs", "."],
     { cwd: f.tree, env: f.env, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout).skills.map((entry) => entry.path),
     f.names.map((name) => join(f.skills, name, "SKILL.md")));
-  assert.equal(read(config), "# existing settings\n");
+  assert.equal(existsSync(config), false);
   assert.equal(existsSync(join(f.installation, "skills")), false);
   assert.equal(existsSync(join(f.project, ".agents")), false);
 });

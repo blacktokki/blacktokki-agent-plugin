@@ -79,6 +79,8 @@ test("하네스 실행 소스와 에이전트 지침은 특정 제품에 의존�
     let text = await readFile(path, "utf8");
     // 이전 설치의 로컬 설정이 추적되지 않도록 제외한 경로만 허용한다.
     if (path === join(root, ".gitignore")) text = text.replace("/.codex/config.toml", "");
+    // 저장소별 실행 어댑터에는 검증한 호스트 패키지 지정만 허용한다.
+    if (path === join(root, "scripts", "project-plugin.mjs")) text = text.replace(/"@openai\/codex@\d+\.\d+\.\d+"/u, "");
     if (path === join(root, "rules", "external-skills.json")) {
       // 외부 원본의 파일명은 플러그인이 지정한 실행 환경이 아니다. 출처·설치 설정은 그대로 검사한다.
       const pins = JSON.parse(text);

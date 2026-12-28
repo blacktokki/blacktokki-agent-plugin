@@ -14,13 +14,11 @@ Git 저장소의 코드와 변경 이력을 바탕으로 구현 방안을 검토
 
 - Git
 - Node.js 24 (`npx` 포함)
-- Agent Plugins 1.0 플러그인 또는 `.agents/skills/`의 저장소별 스킬을 지원하는 에이전트
+- Agent Plugins 1.0을 지원하는 Codex
 
 ### 설치 방식 선택
 
-여러 저장소에서 사용한다면 **사용자 단위 설치**를 권장합니다. 한 저장소에서만 사용하려면 **저장소별 설치**를 선택하세요. 두 방식을 함께 쓰면 스킬이 중복 표시될 수 있습니다. 기존 프로젝트 설정에 이 플러그인을 등록했다면 전환 전에 해당 등록을 비활성화하세요.
-
-두 방식 모두 [GitHub 저장소](https://github.com/blacktokki/blacktokki-agent-plugin)에서 직접 가져오므로 플러그인을 미리 복제할 필요가 없습니다.
+여러 저장소에서 사용한다면 **사용자 단위 설치**를 권장합니다. 한 저장소에서만 사용하거나 TOML 설정 파일을 변경하지 않으려면 **저장소별 설치**를 선택하세요. 두 방식 모두 [GitHub 저장소](https://github.com/blacktokki/blacktokki-agent-plugin)에서 직접 가져옵니다.
 
 #### 사용자 단위 설치 (기본)
 
@@ -28,30 +26,37 @@ Git 저장소의 코드와 변경 이력을 바탕으로 구현 방안을 검토
 npx plugins add blacktokki/blacktokki-agent-plugin --target codex
 ```
 
-[plugins](https://github.com/vercel-labs/plugins)는 Codex 사용자 설정에 플러그인을 등록합니다. 다른 저장소에서도 내장 스킬을 사용할 수 있습니다. 새 세션에서 `blacktokki-agent-plugin@blacktokki-agents`의 활성화 상태를 확인하고, 필요하면 [세션 시작 훅](hooks/hooks.json)을 검토해 승인하세요.
+[plugins](https://github.com/vercel-labs/plugins)는 Codex 사용자 설정에 플러그인을 등록합니다. 사용자 `config.toml`이 변경되며 다른 저장소에서도 사용할 수 있습니다. 새 세션에서 `blacktokki-agent-plugin@blacktokki-agents`의 활성화 상태를 확인하세요.
 
 #### 저장소별 설치
 
-사용할 Git 저장소 루트에서 실행하세요.
+이 방식은 **아래 실행 명령으로 시작한 Codex CLI 세션**에서 플러그인을 활성화합니다. 평소처럼 여는 데스크톱 앱이나 IDE 세션은 자동으로 활성화되지 않습니다. 이전에 사용자 단위로 설치했다면 전역 활성화 상태가 그대로 적용됩니다.
+
+1. 기존에 `.agents/skills/blacktokki-agent-plugin/`으로 설치했다면 해당 폴더를 스킬 검색 경로 밖에 백업하세요. 다른 스킬과 내려받은 외부 스킬은 그대로 두세요.
+2. 신뢰하는 Git 저장소 루트에서 다음 두 명령을 순서대로 실행하세요.
 
 ```sh
-npx giget@latest gh:blacktokki/blacktokki-agent-plugin .agents/skills/blacktokki-agent-plugin
+npx giget@latest gh:blacktokki/blacktokki-agent-plugin .agents/plugins/blacktokki-agent-plugin/plugin
+node .agents/plugins/blacktokki-agent-plugin/plugin/scripts/project-plugin.mjs --install
 ```
 
-[giget](https://github.com/unjs/giget)는 `main` 브랜치의 소스 압축본을 지정한 폴더에 풉니다. 특정 태그로 고정하려면 주소 끝에 `#태그명`을 붙이세요. 예를 들어 `v1.0.0` 태그가 있다면 `gh:blacktokki/blacktokki-agent-plugin#v1.0.0`을 사용합니다.
+[giget](https://github.com/unjs/giget)는 `main` 브랜치의 압축본을 풉니다. 두 번째 명령은 [저장소 마켓플레이스](https://developers.openai.com/plugins/build/plugins#install-a-local-plugin-manually)인 `.agents/plugins/marketplace.json`에 플러그인을 등록하고 Codex에서 설치를 확인합니다. 기존 목록의 다른 플러그인은 보존합니다. 같은 이름으로 다른 경로가 등록돼 있으면 중단합니다.
 
-에이전트가 해당 저장소에서 내장 스킬을 직접 읽습니다. 사용자 설정과 프로젝트 설정은 그대로 유지되며 플러그인 관리 화면과 세션 시작 훅은 사용하지 않습니다.
+결과에서 `installed`와 `enabled`가 `true`이고 `skills`가 `3`인지 확인하세요. `enabled`는 확인 중인 프로세스에만 적용됩니다. `sessionStart`가 `untrusted`이면 훅을 실행하기 전에 신뢰 검토가 필요합니다.
 
-설치 파일을 개인 환경에만 두려면 `git rev-parse --git-path info/exclude`가 가리키는 파일에 아래 경로를 추가하세요. 두 번째 줄은 사용자 단위 설치에서도 적용할 수 있습니다.
+**이후 세션을 열 때마다** 같은 저장소에서 다음 명령을 실행하세요.
 
-```gitignore
-/.agents/skills/blacktokki-agent-plugin/
-/.agents/plugins/blacktokki-agent-plugin/skills/
+```sh
+node .agents/plugins/blacktokki-agent-plugin/plugin/scripts/project-plugin.mjs
 ```
+
+[실행 스크립트](scripts/project-plugin.mjs)는 `npx`로 공식 `@openai/codex@0.180.0`을 실행합니다. 설치와 실행 모두 이 저장소의 마켓플레이스와 활성화 옵션을 프로세스 인수로 전달합니다. 플러그인 설정을 사용자 또는 프로젝트 TOML에 쓰지 않습니다. Codex가 설치본을 사용자 캐시에 보관해도 다른 저장소에 자동으로 활성화되지는 않습니다. 플러그인 화면에서 별도로 설치하면 사용자 설정에 등록될 수 있습니다.
+
+설치 파일을 개인 환경에만 두려면 `git rev-parse --git-path info/exclude`가 가리키는 파일에 `/.agents/plugins/blacktokki-agent-plugin/`을 추가하세요. 마켓플레이스 파일도 개인용으로 새로 만들었다면 `/.agents/plugins/marketplace.json`을 추가하세요. 팀이 관리하는 기존 마켓플레이스는 변경 내용을 검토한 뒤 공유하세요.
 
 ### 프로젝트에서 시작
 
-저장소에서 새 세션을 열고 내장 스킬 3개가 보이는지 확인한 뒤 하나를 호출하세요.
+선택한 방식으로 세션을 열고 `blacktokki-agent-plugin`에 내장 스킬 3개가 보이는지 확인하세요. [세션 시작 훅](hooks/hooks.json)의 명령을 검토하고 필요할 때 승인하세요. 내장 스킬은 훅을 승인하기 전에도 호출할 수 있습니다.
 
 > `$review-work-approach` 이 저장소의 테스트 구조를 보고 새 기능을 검증할 때 기존 테스트 도구를 어떻게 활용할지 제안해 줘.
 
@@ -60,13 +65,13 @@ npx giget@latest gh:blacktokki/blacktokki-agent-plugin .agents/skills/blacktokki
 미리 준비하려면 프로젝트 루트에서 설치 방식에 맞는 명령을 실행하세요.
 
 ```sh
-# 사용자 단위 설치 예시입니다. 1.0.0을 설치된 버전으로 바꾸세요.
-node "${CODEX_HOME:-$HOME/.codex}/plugins/cache/blacktokki-agents/blacktokki-agent-plugin/1.0.0/scripts/ensure-skills.mjs" .
+# 사용자 단위 설치 예시입니다. 1.1.0을 설치된 버전으로 바꾸세요.
+node "${CODEX_HOME:-$HOME/.codex}/plugins/cache/blacktokki-agents/blacktokki-agent-plugin/1.1.0/scripts/ensure-skills.mjs" .
 ```
 
 ```sh
 # 저장소별 설치
-node .agents/skills/blacktokki-agent-plugin/scripts/ensure-skills.mjs .
+node .agents/plugins/blacktokki-agent-plugin/plugin/scripts/ensure-skills.mjs .
 ```
 
 결과의 `path`는 각 스킬의 `SKILL.md` 경로이고 `installed`는 이번에 새로 설치했는지를 표시합니다. 플러그인 자체를 개발할 때는 원본 루트에서 `node scripts/ensure-skills.mjs .`를 실행하세요. 이때만 외부 스킬을 루트 `.gitignore`에서 제외한 `skills/<스킬명>/`에 둡니다.
@@ -126,7 +131,7 @@ flowchart TB
 
 [설치기](scripts/ensure-skills.mjs)는 [고정한 커밋](rules/external-skills.json)에서 현재 작업 트리에 없는 스킬만 받습니다. 기존 파일과 편집 내용은 보존하며 내려받은 코드를 설치 중에 실행하지 않습니다. 연결된 작업 트리도 각각 준비합니다.
 
-외부 스킬은 에이전트의 스킬 목록에 표시되지 않을 수 있습니다. 사용자 단위 설치에서 세션 시작 훅을 승인했다면 “이 프로젝트를 harness-diagnostics로 진단해 줘”처럼 이름으로 요청할 수 있습니다. 저장소별 설치에서 외부 스킬만 사용하려면 [준비 명령](#프로젝트에서-시작)을 실행한 뒤 결과의 `path`를 에이전트에 알려 주세요.
+외부 스킬은 에이전트의 스킬 목록에 표시되지 않을 수 있습니다. 세션 시작 훅을 승인했다면 “이 프로젝트를 harness-diagnostics로 진단해 줘”처럼 이름으로 요청할 수 있습니다. 훅을 승인하기 전에 외부 스킬만 사용하려면 [준비 명령](#프로젝트에서-시작)을 실행한 뒤 결과의 `path`를 에이전트에 알려 주세요.
 
 ## 작업 기록
 
@@ -192,9 +197,9 @@ node scripts/worklog.mjs metadata "$TARGET"
 
 ## 문제 해결
 
-- **내장 스킬이 보이지 않으면** 작업 트리의 신뢰 상태를 확인하세요. 사용자 단위 설치에서는 플러그인의 활성화 상태를, 저장소별 설치에서는 `.agents/skills/blacktokki-agent-plugin/skills/` 아래 세 폴더의 `SKILL.md`를 확인하고 새 세션을 여세요.
-- **버전을 갱신하려면** 사용자 단위 설치에서는 플러그인 관리 화면에서 갱신하세요. 저장소별 설치에서는 기존 `.agents/skills/blacktokki-agent-plugin/`을 스킬 검색 경로 밖으로 옮겨 보관한 뒤 [설치 명령](#저장소별-설치)을 다시 실행하세요. `giget`는 비어 있지 않은 대상 폴더를 기본적으로 덮어쓰지 않습니다.
+- **플러그인이 보이지 않으면** 사용자 단위 설치는 플러그인의 활성화 상태를 확인하세요. 저장소별 설치는 [설치 확인 명령](#저장소별-설치)을 `--install`과 함께 다시 실행하고, 성공하면 같은 명령에서 `--install`을 빼고 세션을 여세요.
+- **버전을 갱신하려면** 사용자 단위 설치는 플러그인 관리 화면에서 갱신하세요. 저장소별 설치는 `.agents/plugins/blacktokki-agent-plugin/plugin/`만 다른 곳으로 옮겨 보관하고 두 설치 명령을 다시 실행하세요. 같은 상위 폴더의 `skills/`에는 외부 스킬이 있습니다.
 - **외부 스킬 준비가 실패하면** [준비 명령](#프로젝트에서-시작)을 다시 실행하고 `errors`를 확인하세요. 심볼릭 링크나 이름이 맞지 않는 기존 폴더는 덮어쓰지 않습니다. 원본을 갱신하려면 로컬 편집을 백업하고 해당 스킬 폴더를 다른 위치로 옮긴 뒤 다시 준비하세요.
-- **사용을 중단하려면** 사용자 단위 설치에서는 플러그인을 비활성화하고, 저장소별 설치에서는 설치 폴더를 스킬 검색 경로 밖으로 옮기세요. 각 작업 트리에 내려받은 외부 스킬은 그대로 남습니다.
+- **사용을 중단하려면** 사용자 단위 설치에서는 플러그인을 비활성화하고, 저장소별 설치에서는 실행 스크립트 없이 세션을 여세요. 등록까지 해제할 때는 `.agents/plugins/marketplace.json`에서 해당 플러그인 항목만 빼고 설치 폴더를 옮기세요. 다른 플러그인과 외부 스킬의 편집 내용은 보존하세요.
 
 [Agent Plugins 1.0.0 매니페스트](plugin.json) · [변경 이력](CHANGELOG.md) · [플러그인 개발 지침](AGENTS.md) · [스킬 평가](evals/README.md)

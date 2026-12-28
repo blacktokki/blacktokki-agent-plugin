@@ -19,13 +19,15 @@ date: 2026-08-18
 
 ## Implementation Plan
 
-독립 배포 이후에는 `plugin.json`이 있는 디렉터리가 플러그인 원본이다. 사용자 단위 설치는 마켓플레이스에서 이 원본을 찾는다. 저장소별 설치는 소스 압축본을 `.agents/skills/blacktokki-agent-plugin/`에 풀어 내장 스킬과 공용 코드를 함께 갱신한다. 두 방식 모두 설치 경로에서 스크립트를 찾고 [실제 작업 트리와 Git 원본](2604-centralize-local-worklogs.md#decision)에서 작업 대상과 기록 위치를 찾는다.
+독립 배포 이후에는 `plugin.json`이 있는 디렉터리가 플러그인 원본이다. 사용자 단위 설치는 마켓플레이스에서 이 원본을 찾는다. 저장소별 설치는 소스 압축본을 `.agents/plugins/blacktokki-agent-plugin/plugin/`에 풀고 저장소의 `.agents/plugins/marketplace.json`에 로컬 플러그인으로 등록한다. 두 방식 모두 설치 경로에서 스크립트를 찾고 [실제 작업 트리와 Git 원본](2604-centralize-local-worklogs.md#decision)에서 작업 대상과 기록 위치를 찾는다.
+
+스킬 검색 폴더만 사용하면 플러그인 훅이 로드되지 않는다. 사용자 설정에 등록하면 다른 저장소에도 적용된다. 저장소별 실행 스크립트는 설정 파일에 활성화 여부를 저장하지 않고 전용 프로세스에서만 플러그인을 켠다. 새 마켓플레이스에는 고유한 이름을 부여한다. 같은 이름과 버전의 다른 설치본을 호스트가 캐시에서 잘못 재사용하는 일을 줄이기 위해서다.
 
 외부 스킬은 버전과 준비 절차만 배포한다. 플러그인을 개발할 때는 Git에서 제외한 `skills/` 하위 디렉터리에 원본을 두고, 다른 저장소에서는 기존 프로젝트 스킬과 섞이지 않도록 플러그인 전용 경로에 둔다. 준비 명령이 반환한 파일을 읽으면 설치본의 스킬 목록을 갱신하기 전에도 사용할 수 있다.
 
 ### Verification
 
-- [ ] `node --test scripts/__tests__/skills.test.mjs scripts/__tests__/distribution.test.mjs scripts/__tests__/repository-scope.test.mjs`로 매니페스트, 배포 압축본, 내장 스킬의 참조 경로와 작업 트리 판별을 검사한다.
+- [ ] `node --test scripts/__tests__/skills.test.mjs scripts/__tests__/distribution.test.mjs scripts/__tests__/project-plugin.test.mjs scripts/__tests__/repository-scope.test.mjs`로 매니페스트, 배포 압축본, 내장 스킬의 참조 경로와 작업 트리 판별을 검사한다.
 - [ ] 플러그인 자체에서는 `skills/`에 외부 스킬이 생겨도 Git 변경으로 표시되지 않고, 다른 저장소에서는 해당 작업 트리의 `.agents/plugins/blacktokki-agent-plugin/skills/`에만 추가되는지 확인한다.
 
 ## Alternatives Considered
