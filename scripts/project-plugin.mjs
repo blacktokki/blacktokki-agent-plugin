@@ -1,25 +1,28 @@
 /**
- * 저장소에 내려받은 플러그인을 현재 프로세스에서만 활성화한다.
+ * 작업공간에 내려받은 플러그인을 현재 프로세스에서만 활성화한다.
  * 설치는 로컬 마켓플레이스의 시작 동기화를 이용한다. 사용자 설정을
  * 기록하는 plugin/install과 plugin add는 호출하지 않는다.
  */
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { gitEnvironment, resolveRepositoryIdentity } from "./lib/repositories.mjs";
+import { ensureLocalIgnores, isWorkspaceInstall, pluginPath } from "./lib/project-data.mjs";
 
 const name = "blacktokki-agent-plugin";
-const relative = ".agents/plugins/" + name + "/plugin";
 const catalog = ".agents/plugins/marketplace.json";
 
 function project() {
-  const { root } = resolveRepositoryIdentity(process.cwd());
-  const plugin = join(root, relative);
-  if (realpathSync(resolve(import.meta.dirname, "..")) !== plugin) {
-    throw new Error("현재 Git 작업 트리의 " + relative + "에서만 실행할 수 있습니다.");
+  const cwd = realpathSync(process.cwd());
+  const plugin = realpathSync(resolve(import.meta.dirname, ".."));
+  const identity = plugin === join(cwd, pluginPath) && isWorkspaceInstall(cwd)
+    ? { root: cwd, originalRoot: cwd } : resolveRepositoryIdentity(cwd);
+  const { root } = identity;
+  if (plugin !== root && plugin !== join(root, pluginPath)) {
+    throw new Error("플러그인 개발 원본 또는 현재 작업공간의 " + pluginPath + "에서만 실행할 수 있습니다.");
   }
   if (existsSync(join(root, ".agents/skills", name))) {
     throw new Error("기존 스킬 설치 폴더를 .agents/skills 밖으로 옮긴 뒤 다시 실행하세요.");
@@ -35,7 +38,8 @@ function project() {
       entry.name !== name || entry.source?.source !== "local" || entry.source.path !== "./") {
     throw new Error("플러그인 매니페스트와 로컬 마켓플레이스가 일치하지 않습니다.");
   }
-  return { root, plugin, version: manifest.version, entry: { ...entry, source: { source: "local", path: "./" + relative } } };
+  const path = plugin === root ? "./" : "./" + pluginPath;
+  return { ...identity, plugin, version: manifest.version, entry: { ...entry, source: { source: "local", path } } };
 }
 
 function readCatalog(file) {
@@ -72,31 +76,67 @@ function register({ root, entry }, install) {
     throw new Error("저장소 마켓플레이스의 이름과 plugins 배열을 확인하세요.");
   }
   const items = data.plugins.filter((item) => item.name === name);
-  const target = { market: data.name, id: name + "@" + data.name };
+  const target = { market: data.name };
   if (items.length) {
     const item = items[0];
-    if (items.length !== 1 || item.source?.source !== "local" || item.source.path !== entry.source.path ||
+    const upgrade = install && entry.source.path === "./" + pluginPath && item.source?.path === entry.source.path + "/plugin";
+    if (items.length !== 1 || item.source?.source !== "local" || (!upgrade && item.source.path !== entry.source.path) ||
         item.policy?.installation === "NOT_AVAILABLE") {
       throw new Error("동일한 이름의 플러그인 경로나 설치 정책이 충돌합니다. 기존 항목을 유지했습니다.");
     }
-    return target;
+    if (!upgrade) return target;
+    item.source.path = entry.source.path;
+  } else {
+    if (!install) throw new Error("먼저 --install로 이 저장소에 플러그인을 설치하세요.");
+    data.plugins.push(entry);
   }
-  if (!install) throw new Error("먼저 --install로 이 저장소에 플러그인을 설치하세요.");
-  data.plugins.push(entry);
   const after = JSON.stringify(data, null, 2) + "\n";
   replaceCatalog(file, before, after);
   return { ...target, rollback: () => replaceCatalog(file, after, before) };
 }
 
-function launch({ root, market, id }, install) {
+// 호스트는 .gitignore와 관계없이 원본 전체를 복사한다. 로컬 기록과 외부 스킬은
+// 임시 마켓플레이스에 포함하지 않는다. 원본과 이름이 겹치면 호스트가 원본을 우선한다.
+function stagePlugin({ plugin, entry }, directory, catalogName) {
+  const paths = ["plugin.json", "hooks", "rules", "scripts", "docs/decisions",
+    "skills/review-work-approach", "skills/open-code-review-custom", "skills/make-weekly-summary"];
+  for (const file of paths) {
+    cpSync(join(plugin, file), join(directory, file), {
+      recursive: true,
+      filter(path) {
+        if (["__tests__", "check-public-files.mjs", "evaluate-harness.mjs", "evaluation-taxonomy.json"].includes(basename(path))) return false;
+        const stat = lstatSync(path);
+        if ((!stat.isFile() && !stat.isDirectory()) || realpathSync(path) !== path) {
+          throw new Error("배포 파일의 실제 경로를 확인하세요. " + file);
+        }
+        return true;
+      },
+    });
+  }
+  // 같은 버전의 로컬 설치본도 내용이 바뀌면 호스트가 이전 캐시를 재사용하지 않게 한다.
+  const digest = createHash("sha256").update(JSON.stringify(entry));
+  for (const path of readdirSync(directory, { recursive: true }).sort()) {
+    const file = join(directory, path);
+    if (lstatSync(file).isFile()) {
+      digest.update(path).update("\0").update(createHash("sha256").update(readFileSync(file)).digest());
+    }
+  }
+  const market = catalogName + "-runtime-" + digest.digest("hex").slice(0, 16);
+  mkdirSync(dirname(join(directory, catalog)), { recursive: true });
+  const item = { ...entry, source: { source: "local", path: "./" } };
+  writeFileSync(join(directory, catalog), JSON.stringify({ name: market, plugins: [item] }), { flag: "wx" });
+  return market;
+}
+
+function launch({ root, market, id, plugin }, install) {
   // 명령과 옵션은 고정한다. 작업 트리 경로와 사용자 입력은 셸에 넘기지 않는다.
   const args = ["--yes", "--ignore-scripts", "@openai/codex@0.180.0", "--no-daemon",
     "-c", "marketplaces." + market + ".source_type=local",
-    "-c", "marketplaces." + market + ".source=./",
+    "-c", "marketplaces." + market + ".source=./.agents/plugins/" + basename(plugin),
     "-c", "plugins." + id + ".enabled=true"];
   if (install) args.push("app-server");
   return spawn("npx", args, {
-    cwd: root, env: gitEnvironment(), shell: process.platform === "win32",
+    cwd: root, env: { ...gitEnvironment(), BLACKTOKKI_WORKSPACE: process.env.BLACKTOKKI_WORKSPACE || root }, shell: process.platform === "win32",
     stdio: install ? ["pipe", "pipe", "inherit"] : "inherit",
   });
 }
@@ -128,7 +168,7 @@ async function installPlugin(child, { root, plugin, version, id, market }) {
     // 첫 실행에서는 목록이 반환된 뒤에 로컬 캐시 복사가 끝날 수 있다.
     for (let attempt = 0; attempt < 40; attempt++) {
       const list = await request("plugin/list", { cwds: [root], marketplaceKinds: ["local"] });
-      const local = list.marketplaces.find((item) => item.name === market && item.path === join(root, catalog));
+      const local = list.marketplaces.find((item) => item.name === market && item.path === join(plugin, catalog));
       const item = local?.plugins.find((item) => item.id === id);
       if (!item || item.source?.path !== plugin || !item.enabled) {
         throw new Error("현재 저장소의 플러그인을 활성화할 수 없습니다. 마켓플레이스와 정책을 확인하세요.");
@@ -164,8 +204,11 @@ try {
 
 async function run(target, install) {
   const registration = register(target, install);
+  let directory;
   try {
-    const settings = { ...target, ...registration };
+    directory = mkdtempSync(join(target.root, ".agents/plugins/.blacktokki-run-"));
+    const market = stagePlugin(target, directory, registration.market);
+    const settings = { ...target, plugin: directory, market, id: name + "@" + market };
     const child = launch(settings, install);
     child.stdin?.on("error", () => child.kill());
     const exit = new Promise((done) => {
@@ -175,10 +218,15 @@ async function run(target, install) {
     const report = install ? await installPlugin(child, settings) : null;
     const status = await exit;
     if (install && status !== 0) throw new Error("호스트 설치 확인 실패");
-    if (report) console.log(JSON.stringify(report));
+    if (report) {
+      ensureLocalIgnores(target);
+      console.log(JSON.stringify(report));
+    }
     process.exitCode = status;
   } catch (error) {
     registration.rollback?.();
     throw error;
+  } finally {
+    if (directory) rmSync(directory, { recursive: true, force: true });
   }
 }

@@ -9,6 +9,13 @@ import { checkPublicFiles, visitPublicFiles } from "../check-public-files.mjs";
 const root = resolve(import.meta.dirname, "../..");
 const localTerms = resolve(root, "../.blacktokki-agent-plugin/private-terms.txt");
 
+// Windows에서 core.symlinks=false인 checkout은 Git 링크를 대상 문자열 파일로 보관한다.
+function checkoutLink(dir, target) {
+  const path = join(dir, "link");
+  if (process.platform === "win32") writeFileSync(path, target);
+  else symlinkSync(target, path);
+}
+
 function normalize(value) {
   return value.normalize("NFKC").toLowerCase().replace(/(?<=[a-z0-9])[ ._-]+(?=[a-z0-9])/gu, "");
 }
@@ -62,12 +69,13 @@ test("작업 파일에서 지우거나 수정한 스테이징 본문과 링크 �
   writeFileSync(join(dir, "deleted.txt"), email);
   writeFileSync(join(dir, "same.txt"), "same");
   writeFileSync(join(dir, "changed.txt"), "safe");
-  symlinkSync("SampleApp/" + email, join(dir, "link"));
+  checkoutLink(dir, "SampleApp/" + email);
   git("add", ".");
+  if (process.platform === "win32") git("update-index", "--cacheinfo", "120000," + git("rev-parse", ":link").toString().trim() + ",link");
   writeFileSync(join(dir, "cleaned.txt"), "safe");
   rmSync(join(dir, "deleted.txt"));
   rmSync(join(dir, "link"));
-  symlinkSync("safe", join(dir, "link"));
+  checkoutLink(dir, "safe");
   writeFileSync(join(dir, "changed.txt"), token);
   const { count, findings } = checkPublicFiles(dir);
   assert.equal(count, 5);
@@ -89,7 +97,7 @@ test("공개 검사는 호출자의 Git 인덱스가 아닌 검사 대상의 인
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const repo = join(base, "target"), caller = join(base, "caller");
   for (const dir of [repo, caller]) execFileSync("git", ["init", "-q", dir]);
-  const path = join(repo, "line\nbreak.txt");
+  const path = join(repo, process.platform === "win32" ? "line break.txt" : "line\nbreak.txt");
   writeFileSync(path, "before\0\n" + "ghp_" + "a".repeat(36));
   execFileSync("git", ["-C", repo, "add", "."]);
   writeFileSync(path, "clean");
@@ -113,8 +121,10 @@ test("스테이징한 디렉터리가 링크로 교체되어도 외부 파일을
   writeFileSync(join(nested, "file.txt"), "staged");
   execFileSync("git", ["-C", dir, "add", "."]);
   rmSync(nested, { recursive: true });
-  writeFileSync(join(base, "file.txt"), "outside");
-  symlinkSync("..", nested);
+  const outside = join(base, "outside");
+  mkdirSync(outside);
+  writeFileSync(join(outside, "file.txt"), "outside");
+  symlinkSync(outside, nested, "junction");
   const values = [];
   visitPublicFiles(dir, (path, content) => { if (path === "nested/file.txt") values.push(content); });
   assert.deepEqual(values, ["staged"]);
@@ -138,7 +148,7 @@ test("공개 검사는 별도 검사어 없이 숨김 파일·토큰·키·링�
   write("config.json", JSON.stringify({ ["password"]: "private-value" }));
   write("key.txt", ["-----BEGIN", "PRIVATE KEY-----"].join(" "));
   write("db", "postgresql://" + "test:private-value" + "@example.invalid/db");
-  symlinkSync("ignored", join(dir, "link"));
+  checkoutLink(dir, "ignored");
   const { count, findings } = checkPublicFiles(dir);
   assert.equal(count, 10);
   const output = findings.join("\n");

@@ -32,10 +32,14 @@ test("스킬 디렉터리와 로컬 문서 참조는 실제 로드 가능한 자
   }
 });
 
-test("README 흐름도는 외부 스킬에만 이름 앞에 (외부)를 표시한다", async () => {
-  const readme = await readFile(join(root, "README.md"), "utf8");
-  const chart = readme.match(/^```mermaid\r?\nflowchart\b([\s\S]*?)^```/mu)?.[1];
+test("README 흐름도는 스킬 이름을 한 줄에 표시할 폭을 확보하고 외부 스킬을 구분한다", async () => {
+  const readme = (await readFile(join(root, "README.md"), "utf8")).replaceAll("\r\n", "\n");
+  const block = readme.match(/^```mermaid\n([\s\S]*?)^```/mu)?.[1] ?? "";
+  const chart = block.match(/^flowchart\b([\s\S]*)/mu)?.[1];
   assert.ok(chart, "README에 스킬 흐름도가 필요합니다");
+  assert.match(block, /^  htmlLabels: false$/mu);
+  // 긴 외부 스킬 이름이 기본 폭 200px에서 하이픈을 기준으로 줄바꿈된다.
+  assert.ok(Number(block.match(/^    wrappingWidth: (\d+)$/mu)?.[1]) >= 300);
   // 연결선 끝의 인라인 선언도 포함하고 자료원 원통 [(...)]은 제외한다.
   const labels = [...chart.matchAll(/\b[\w-]+\[(?!\()([^\]]*)\]/gu)]
     .map(([, label]) => label.replace(/^"(.*)"$/su, "$1"));
@@ -50,7 +54,9 @@ async function authoredFiles(directory) {
     assert.equal(entry.isSymbolicLink(), false, join(directory, entry.name));
     if (join(directory, entry.name) === join(root, ".codex", "config.toml")) continue;
     if (entry.isDirectory()) {
-      if (directory === skillRoot && (externalSkills.includes(entry.name) || entry.name.startsWith(".install-"))) continue;
+      if ([skillRoot, join(root, ".agents/skills")].includes(directory) && (externalSkills.includes(entry.name) || entry.name.startsWith(".install-"))) continue;
+      if (join(directory, entry.name) === join(root, ".agents/plugins/blacktokki-agent-plugin/docs/worklogs")) continue;
+      if (directory === join(root, ".agents/plugins") && entry.name.startsWith(".blacktokki-run-")) continue;
       if (["node_modules", ".git"].includes(entry.name) || join(directory, entry.name) === join(root, "docs", "worklogs")) continue;
       files.push(...await authoredFiles(join(directory, entry.name)));
     } else if (entry.isFile()) {
@@ -146,7 +152,7 @@ test("배포하는 내장 스킬은 유효한 최소 frontmatter와 UI metadata�
   assert.ok(builtInSkills.length > 0);
   for (const name of builtInSkills) {
     const content = await readFile(join(skillRoot, name, "SKILL.md"), "utf8");
-    const match = content.match(/^---\n([\s\S]*?)\n---/u);
+    const match = content.replaceAll("\r\n", "\n").match(/^---\n([\s\S]*?)\n---/u);
     assert.ok(match, `${name}: frontmatter`);
     const lines = match[1].split("\n");
     assert.match(name, /^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
@@ -161,7 +167,7 @@ test("배포하는 내장 스킬은 유효한 최소 frontmatter와 UI metadata�
 
     const metadata = await readFile(join(skillRoot, name, "agents", "openai.yaml"), "utf8");
     assert.doesNotMatch(metadata, /dependencies:|mcp/iu);
-    assert.match(metadata, /^interface:\n/u, `${name}: interface`);
+    assert.match(metadata, /^interface:\r?\n/u, `${name}: interface`);
     assert.match(metadata, /^  display_name: .+/mu, `${name}: display_name`);
     assert.match(metadata, /^  short_description: .+/mu, `${name}: short_description`);
     assert.match(metadata, /^  default_prompt: .+/mu, `${name}: default_prompt`);
@@ -190,12 +196,26 @@ test("외부 원본은 개발 저장소에서 무시하고 배포할 내장 스�
   assert.deepEqual(Object.keys(pins).sort(), externalSkills);
   for (const name of externalSkills) {
     assert.match(pins[name].commit, /^[0-9a-f]{40}$/u);
-    assert.ok(exclusions.includes("/skills/" + name + "/"));
+    assert.ok(exclusions.includes("/.agents/skills/" + name + "/"));
   }
   for (const name of builtInSkills) {
     const content = await readFile(join(skillRoot, name, "SKILL.md"), "utf8");
     assert.ok(content.includes("scripts/ensure-skills.mjs REPOSITORY"), name);
   }
+});
+
+test("주간 요약은 저장소별 작업 표와 일별 시간 자료를 사용한다", async () => {
+  const directory = join(skillRoot, "make-weekly-summary");
+  const skill = await readFile(join(directory, "SKILL.md"), "utf8");
+  const prompt = await readFile(join(directory, "agents/openai.yaml"), "utf8");
+  assert.doesNotMatch(skill + prompt, /하네스|--harness|_metric\/daily\//u);
+  assert.ok(skill.includes("_metric/<브랜치>.json"));
+  assert.ok(skill.includes("worklog_metrics.workspace_totals"));
+  assert.match(skill, /YAML.*한 번만/u);
+  const table = skill.split("### worklog_metrics")[1].split(/\r?\n/u).filter((line) => line.startsWith("|"));
+  assert.equal(table.length, 9);
+  assert.ok(table[0].startsWith("| 지표 | 총합 | {저장소A} | {저장소B} | {날짜1} |"));
+  for (const row of table) assert.equal(row.split("|").length - 2, 11);
 });
 
 test("플러그인은 업무 스킬의 단일 원본을 소유한다", async () => {

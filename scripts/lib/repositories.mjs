@@ -4,7 +4,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 // Git 훅에서 상속한 저장소 선택 정보는 -C보다 우선한다. 인증과 전송 설정은 유지한다.
@@ -21,20 +21,6 @@ export function gitEnvironment() {
   const env = { ...process.env, GIT_NO_REPLACE_OBJECTS: "1" };
   for (const key of repositoryVariables) delete env[key];
   return env;
-}
-
-/**
- * 캐시에서 실행해도 대상 작업 트리의 매니페스트로 플러그인 원본을 식별한다.
- * @param {string} root Git이 확인한 작업 트리 루트
- * @returns {boolean} 이 플러그인을 개발하는 저장소인지 여부
- * @throws {Error} 매니페스트 파일을 읽을 수 없는 경우
- */
-export function isPluginSource(root) {
-  const manifest = join(root, "plugin.json");
-  if (!lstatSync(manifest, { throwIfNoEntry: false })?.isFile()) return false;
-  const source = readFileSync(manifest, "utf8");
-  try { return JSON.parse(source)?.name === "blacktokki-agent-plugin"; }
-  catch { return false; }
 }
 
 /**

@@ -5,7 +5,6 @@
  * @module worklog-lib
  */
 import { execFileSync, spawn } from "node:child_process";
-import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { createReadStream, lstatSync, readdirSync, readlinkSync, statSync } from "node:fs";
 import { devNull } from "node:os";
@@ -13,32 +12,6 @@ import { basename, dirname, extname, isAbsolute, join, parse, resolve, sep } fro
 import { PassThrough } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { gitEnvironment } from "./repositories.mjs";
-
-/**
- * 저장소 이름이 지표 디렉터리나 다른 저장소의 하네스 기록과 겹치지 않게 합니다.
- * @param {string} name Git 원본 폴더명
- * @param {boolean} [harness] 하네스 기록 여부
- * @returns {string} 중앙 worklog의 하위 폴더명
- */
-export function worklogCategory(name, harness = false) {
-  const category = name.replaceAll("%", "%25").replace(/^_(?=metric$)/iu, "%5F").replace(/-(?=harness$)/iu, "%2D");
-  return harness ? category + "-harness" : category;
-}
-
-/**
- * 기록 경로를 Git 원본 폴더명으로 되돌리고 경로 이탈이나 이름의 중복 해석을 막습니다.
- * @param {string} category 중앙 worklog의 하위 폴더명
- * @returns {string} 원본 폴더명
- * @throws {Error} 원본 폴더명으로 복원할 수 없는 경로
- */
-export function worklogRepository(category) {
-  const base = category.replace(/-harness$/u, "");
-  const name = decodeURIComponent(base);
-  if (!name || name === "." || name === ".." || basename(name) !== name || worklogCategory(name) !== base) {
-    throw new Error("작업 기록의 원본 저장소 이름을 확인할 수 없습니다");
-  }
-  return name;
-}
 
 /**
  * Git branch 이름의 슬래시만 __로 치환하며 나머지 문자는 파일명에 보존합니다.
@@ -464,20 +437,9 @@ export function pair_literal_commands(source, output) {
 export const UNRESOLVED_BRANCH = "__unresolved_branch__";
 const branch_cache = new Map(), identity_cache = new Map(), related_cache = new Map();
 const BACKTICK = String.fromCharCode(96);
-const previousWorkspace = new AsyncLocalStorage();
-
-/** 집계 한 번에 한해 Git 양방향 근거가 확인된 이전 작업공간의 원본 경로만 연결한다. */
-export function withPreviousWorkspace(mapping, collect) {
-  return mapping ? previousWorkspace.run(mapping, collect) : collect();
-}
 
 function canonical_path(value) {
-  const moved = previousWorkspace.getStore();
-  if (moved && value.startsWith(moved.from) && !value.split(sep).includes("..")) {
-    const suffix = value.slice(moved.from.length);
-    if (!suffix || moved.roots.some((root) => suffix === root || suffix.startsWith(root + sep))) value = moved.to + suffix;
-  }
-  const absolute = isAbsolute(value) ? value : process.cwd() + sep + value;
+  const absolute = (isAbsolute(value) ? value : process.cwd() + sep + value).replaceAll("/", sep);
   const root = parse(absolute).root;
   const seen = new Set();
   function components(current, parts) {
@@ -648,10 +610,12 @@ export function literal_cli_repository(command) {
   const script = basename(tokens[1]);
   if (!["worklog.mjs", "snapshot-repository.mjs"].includes(script)) return null;
   if (command.includes("\n") || tokens.some((token) => dynamic(token) || /^[;&|<>]+$/u.test(token))) return false;
-  if (script === "worklog.mjs" && [4, 5].includes(tokens.length) && ["path", "validate", "check", "metadata"].includes(tokens[2])) {
-    return tokens[3].startsWith("-") ? false : tokens[3];
+  if (script === "worklog.mjs" && tokens.at(-2) === "--workspace" && tokens.length >= 6 && !tokens.at(-1).startsWith("-")) {
+    tokens = tokens.slice(0, -2);
   }
-  if (script === "worklog.mjs" && tokens.length === 6 && tokens[5] === "--harness" && ["path", "validate"].includes(tokens[2])) return tokens[3].startsWith("-") ? false : tokens[3];
+  if (script === "worklog.mjs" && [4, 5].includes(tokens.length) && ["path", "validate", "check", "metadata"].includes(tokens[2])) {
+    return tokens.slice(3).some((token) => token.startsWith("--")) || tokens[3].startsWith("-") ? false : tokens[3];
+  }
   if (script === "snapshot-repository.mjs" && tokens.length === 3) return tokens[2].startsWith("-") ? false : tokens[2];
   return script === "worklog.mjs" && tokens.length === 3 && ["path", "validate", "check", "metadata"].includes(tokens[2]) ? null : false;
 }
@@ -717,7 +681,6 @@ export function mark_paths(turn, paths, repository, allow_root = true) {
     const identity = git_identity(path);
     if (identity && expected && identity[1] === expected[1]) {
       if (allow_root) turn.worktrees.add(identity[0]);
-      if (allow_root && /(?:^|\/)\.agents(?:\/|$)/u.test(path.slice(identity[0].length))) turn.categories.add("harness");
     } else if (identity && expected) turn.foreign_worktree = true;
   }
 }
@@ -985,14 +948,11 @@ export function file_evidence(value, repository, cwd, worklog_names, worklogs, t
     if (!isAbsolute(change.path) && !cwd) continue;
     const path = canonical_path(isAbsolute(change.path) ? change.path : cwd + sep + change.path);
     const central = dirname(path) === worklogs && extname(path) === ".md";
-    if (!central && extname(path) === ".md" && ancestor(dirname(worklogs), path)) { if (turn) turn.foreign_worktree = true; continue; }
+    // 이전 경로를 명시한 세션에서도 형제 저장소의 기록을 현재 작업에 귀속하지 않는다.
+    const logRoot = basename(dirname(worklogs)) === "worklogs" ? dirname(worklogs) : worklogs;
+    if (!central && extname(path) === ".md" && ancestor(logRoot, path)) { if (turn) turn.foreign_worktree = true; continue; }
     if (!central) { if (turn) mark_paths(turn, [path], repository); if (!in_repository(path, repository)) continue; }
     scoped = true;
-    if (turn) {
-      const identity = git_identity(path);
-      const relative = identity ? path.slice(identity[0].length + 1) : "";
-      turn.categories.add((central ? basename(dirname(path)).endsWith("-harness") : relative === "AGENTS.md" || relative.startsWith(".agents/")) ? "harness" : "repository");
-    }
     const kind = change.kind || {};
     if (!central || kind.type === "delete" || kind.move_path) continue;
     let branch = worklog_names instanceof Map ? worklog_names.get(basename(path)) : worklog_names?.[basename(path)];
@@ -1235,7 +1195,7 @@ export function message_metrics(content, kinds = null) {
 /** Create one turn's numeric metrics and repository evidence containers. */
 export function new_turn(tid) {
   return { id: tid, start: null, end: null, lastActivity: null, messages: new Map(), observations: [], targets: new Set(), switched: false,
-    worktrees: new Set(), categories: new Set(), foreign_worktree: false, pauses: [], uncertain: false, scoped: false };
+    worktrees: new Set(), foreign_worktree: false, pauses: [], uncertain: false, scoped: false };
 }
 
 // 입력·통계·환경 이벤트는 실행 근거가 아니다. 종료가 확인되면 실제 종료가 항상 우선한다.

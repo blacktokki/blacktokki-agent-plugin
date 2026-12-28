@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
+import { cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
   symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
@@ -9,32 +9,39 @@ import { gitEnvironment } from "../lib/repositories.mjs";
 
 const source = resolve(import.meta.dirname, "../..");
 const name = "blacktokki-agent-plugin";
-const relative = ".agents/plugins/" + name + "/plugin";
+const relative = ".agents/plugins/" + name;
 const read = (path) => readFileSync(path, "utf8");
 
 // 실제 사용자 설정과 네트워크를 사용하지 않는다. 호스트 요청과 실행 인수도 검사한다.
-function fixture(t) {
+function fixture(t, { workspace = false } = {}) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), "plugin-install-")));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const root = join(base, "project one"), other = join(base, "other"), home = join(base, "home");
   const plugin = join(root, relative), catalog = join(root, ".agents/plugins/marketplace.json");
   const env = { ...gitEnvironment(), PATH: base + delimiter + process.env.PATH,
     HOME: home, CODEX_HOME: join(home, ".codex"), npm_config_offline: "true", GIT_ALLOW_PROTOCOL: "file" };
-  for (const dir of [root, other]) execFileSync("git", ["init", "-q", "-b", "main", dir], { env });
+  if (workspace) mkdirSync(root);
+  for (const dir of workspace ? [other] : [root, other]) execFileSync("git", ["init", "-q", "-b", "main", dir], { env });
   mkdirSync(home);
   for (const path of ["plugin.json", ".agents/plugins/marketplace.json", "hooks/hooks.json",
-    "scripts/project-plugin.mjs", "scripts/ensure-skills.mjs", "scripts/lib/repositories.mjs"]) {
-    cpSync(join(source, path), join(plugin, path));
+    "scripts/project-plugin.mjs", "scripts/ensure-skills.mjs", "scripts/lib/repositories.mjs",
+    "scripts/lib/project-data.mjs", "rules/external-skills.json", "docs/decisions",
+    "skills/review-work-approach", "skills/open-code-review-custom", "skills/make-weekly-summary"]) {
+    cpSync(join(source, path), join(plugin, path), { recursive: true });
   }
+  delete env.BLACKTOKKI_WORKSPACE;
   const log = join(base, "calls");
   writeFileSync(join(base, "npx"), String.raw`#!/usr/bin/env node
 const fs = require("node:fs"), args = process.argv.slice(2);
-const catalog = require(process.cwd() + "/.agents/plugins/marketplace.json");
+const path = require("node:path");
+const staging = path.resolve(args.find(s=>s.includes(".source=")).split("=")[1]);
+const file = path.join(staging, ".agents/plugins/marketplace.json");
+const catalog = require(file);
+if (fs.existsSync(path.join(staging, "docs/worklogs")) || fs.readdirSync(path.join(staging,"skills")).length !== 3) process.exit(4);
 const name = "blacktokki-agent-plugin", id = name + "@" + catalog.name;
-const file = process.cwd() + "/.agents/plugins/marketplace.json";
 const entry = { id, installed: true, enabled: true, localVersion: require("./version.json"),
-  source: { path: process.cwd() + "/.agents/plugins/" + name + "/plugin" } };
-fs.appendFileSync(__dirname + "/calls", JSON.stringify({ args, cwd: process.cwd() }) + "\n");
+  source: { path: staging } };
+fs.appendFileSync(__dirname + "/calls", JSON.stringify({ args, cwd: process.cwd(), workspace: process.env.BLACKTOKKI_WORKSPACE }) + "\n");
 if (args.at(-1) !== "app-server") process.exit(0);
 const input = require("node:readline").createInterface({ input: process.stdin });
 input.on("line", (text) => {
@@ -60,6 +67,7 @@ input.on("line", (text) => {
   console.log(JSON.stringify({ id: msg.id, result }));
 });
 `, { mode: 0o755 });
+  if (process.platform === "win32") writeFileSync(join(base,"npx.cmd"), '@echo off\r\nnode "%~dp0npx" %*\r\n');
   writeFileSync(join(base, "version.json"), JSON.stringify(JSON.parse(read(join(source, "plugin.json"))).version));
   const run = (args = ["--install"], cwd = root) =>
     spawnSync(process.execPath, [join(plugin, "scripts/project-plugin.mjs"), ...args],
@@ -76,7 +84,9 @@ test("저장소에만 마켓플레이스를 등록하고 매번 실행 인수로
   const before = read(f.catalog);
   const data = JSON.parse(before);
   assert.match(data.name, /^blacktokki-[a-f0-9-]+$/u);
-  const id = name + "@" + data.name;
+  const market = JSON.parse(result.stdout).id.split("@")[1];
+  assert.match(market, new RegExp("^" + data.name + "-runtime-[0-9a-f]{16}$", "u"));
+  const id = name + "@" + market;
   assert.deepEqual(data.plugins[0].source, { source: "local", path: "./" + relative });
   assert.equal(data.plugins[0].name, name);
   assert.equal(JSON.parse(result.stdout).id, id);
@@ -88,12 +98,35 @@ test("저장소에만 마켓플레이스를 등록하고 매번 실행 인수로
   assert.equal(calls.length, 3);
   for (const [i, call] of calls.entries()) {
     assert.equal(call.cwd, f.root);
+    assert.equal(call.workspace, f.root);
+    const staging = call.args[7].split("=")[1];
+    assert.match(staging, /^\.\/\.agents\/plugins\/\.blacktokki-run-[\w-]+$/u);
+    assert.equal(existsSync(join(f.root, staging)), false);
     assert.deepEqual(call.args, ["--yes", "--ignore-scripts", "@openai/codex@0.180.0", "--no-daemon",
-      "-c", "marketplaces." + data.name + ".source_type=local", "-c", "marketplaces." + data.name + ".source=./",
+      "-c", "marketplaces." + market + ".source_type=local", "-c", "marketplaces." + market + ".source=" + staging,
       "-c", "plugins." + id + ".enabled=true", ...(i < 2 ? ["app-server"] : [])]);
   }
-  for (const path of [join(f.root, ".agents/skills"), join(f.root, ".agents/plugins", name, "skills"),
+  for (const path of [join(f.root, ".agents/skills"), join(f.plugin, "plugin"),
     join(f.root, ".codex"), join(f.other, ".agents"), join(f.home, ".codex")]) assert.equal(existsSync(path), false, path);
+});
+
+test("Git 저장소가 아닌 작업공간에 직접 설치하고 기존 작업 기록을 보존한다", (t) => {
+  const f = fixture(t, { workspace: true });
+  const log = join(f.plugin, "docs/worklogs/another/main.md");
+  mkdirSync(join(log, ".."), { recursive: true });
+  writeFileSync(log, "preserve");
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).skills, 3);
+  assert.equal(JSON.parse(read(f.catalog)).plugins[0].source.path, "./" + relative);
+  assert.equal(existsSync(join(f.root, ".git")), false);
+  assert.equal(read(log), "preserve");
+  const first = JSON.parse(result.stdout).id;
+  writeFileSync(log, "another entry");
+  assert.equal(JSON.parse(f.run().stdout).id, first);
+  writeFileSync(join(f.plugin, "scripts/ensure-skills.mjs"), "// changed installer");
+  assert.notEqual(JSON.parse(f.run().stdout).id, first);
+  assert.equal(f.run([]).status, 0);
 });
 
 test("다른 플러그인과 기존 마켓플레이스는 보존하고 같은 이름의 다른 원본은 덮어쓰지 않는다", (t) => {
@@ -121,7 +154,8 @@ test("다른 작업 트리, 이전 스킬 사본, 경로 변경 인수와 마켓
   assert.notEqual(f.run([]).status, 0);
   const outside = join(f.other, "other.json");
   writeFileSync(outside, '{"name":"other","plugins":[]}');
-  symlinkSync(outside, f.catalog);
+  if (process.platform === "win32") linkSync(outside, f.catalog);
+  else symlinkSync(outside, f.catalog);
   assert.notEqual(f.run().status, 0);
   assert.equal(read(outside), '{"name":"other","plugins":[]}');
   rmSync(f.catalog);
@@ -140,4 +174,19 @@ test("호스트가 플러그인을 활성화하지 못하면 등록 전 파일�
   writeFileSync(f.catalog, original);
   assert.notEqual(f.run().status, 0);
   assert.equal(read(f.catalog), original);
+});
+
+test("기존 /plugin 등록만 갱신하며 로컬 worklog를 캐시에 복사하거나 지우지 않는다", (t) => {
+  const f = fixture(t);
+  const log = join(f.plugin, "docs/worklogs/project/main.md");
+  mkdirSync(join(log, ".."), { recursive: true });
+  writeFileSync(log, "local");
+  const previous = { name: "tools", plugins: [{ name, source: { source: "local", path: "./" + relative + "/plugin" } }] };
+  writeFileSync(f.catalog, JSON.stringify(previous));
+  assert.notEqual(f.run([]).status, 0);
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(read(f.catalog)).plugins[0].source.path, "./" + relative);
+  assert.equal(read(log), "local");
+  execFileSync("git", ["-C", f.root, "check-ignore", "--quiet", log]);
 });

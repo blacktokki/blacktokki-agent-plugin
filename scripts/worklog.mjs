@@ -1,6 +1,6 @@
 /**
  * 현재 작업 브랜치의 worklog 경로를 계산하고 문서 경계를 검증합니다.
- * metadata 명령만 로컬 세션으로 MD·선택적 통합 JSON을 갱신하며 Git은 변경하지 않습니다.
+ * metadata 명령만 로컬 세션으로 브랜치별 Markdown YAML과 JSON을 갱신하며 Git은 변경하지 않습니다.
  * @module worklog
  */
 
@@ -13,8 +13,9 @@ import { fileURLToPath } from "node:url";
 
 import externalSkills from "../rules/external-skills.json" with { type: "json" };
 import { classifySensitiveKinds } from "./lib/redaction.mjs";
-import { gitEnvironment, isPluginSource, resolveRepositoryIdentity } from "./lib/repositories.mjs";
-import { worklogCategory, worklogFilename } from "./lib/worklog-lib.mjs";
+import { gitEnvironment, resolveRepositoryIdentity } from "./lib/repositories.mjs";
+import { worklogParts } from "./lib/project-data.mjs";
+import { worklogFilename } from "./lib/worklog-lib.mjs";
 
 export { worklogFilename };
 
@@ -53,7 +54,7 @@ function nulPaths(output) {
  * @throws {Error} 대조할 파일을 읽지 못한 경우
  */
 function unchangedDependency(root, path) {
-  const match = /^\.agents\/plugins\/blacktokki-agent-plugin\/skills\/([^/]+)\/(.+)$/u.exec(path);
+  const match = /^\.agents\/skills\/([^/]+)\/(.+)$/u.exec(path);
   if (!match) return false;
   const expected = externalSkills[match[1]]?.sourceSha256?.[match[2]];
   if (typeof expected !== "string") return false;
@@ -96,45 +97,57 @@ function recordedSourceFiles(content) {
 }
 
 /**
- * 플러그인 개발 기록은 원본의 docs/worklogs에, 사용처 기록은 상위 작업공간에 둡니다.
- * 설치 캐시나 연결된 작업 트리의 위치에 영향을 받지 않으며 폴더를 만들지 않습니다.
- * @param {string} repositoryPath Git 작업 트리 경로
- * @param {string} [scope] 하네스 기록이면 harness
- * @returns {string} 저장소별 중앙 기록 디렉터리
- * @throws {Error} 경로가 심볼릭 링크이거나 실제 디렉터리가 아닌 경우
+ * 세션의 기준 폴더에서 기록 루트를 확인한다. 경로 조회는 파일을 만들지 않는다.
+ * @param {string} [workspace] 세션 시작 경로. 생략 시 실행 환경의 작업공간 또는 현재 경로
+ * @returns {string} 공통 worklogs 절대 경로
+ * @throws {Error} 작업공간이 없거나 하위 디렉터리에 링크가 있는 경우
  */
-export function worklogDirectory(repositoryPath, scope) {
-  const identity = resolveRepositoryIdentity(repositoryPath);
-  assert(scope === undefined || scope === "harness", "작업 기록 범위가 올바르지 않습니다");
-  const category = worklogCategory(identity.name, scope === "harness");
-  const owner = isPluginSource(identity.originalRoot) ? identity.name : ".blacktokki-agent-plugin";
-  let path = dirname(identity.originalRoot);
-  for (const part of [owner, "docs", "worklogs", category]) {
+export function workspaceWorklogs(workspace = process.env.BLACKTOKKI_WORKSPACE || process.cwd()) {
+  assert(typeof workspace === "string" && workspace.trim(), "작업공간 경로가 필요합니다");
+  let path = realpathSync(resolve(workspace));
+  assert(lstatSync(path).isDirectory(), "작업공간은 실제 디렉터리여야 합니다");
+  for (const part of worklogParts) {
     path = join(path, part);
     const entry = lstatSync(path, { throwIfNoEntry: false });
-    assert(!entry || entry.isDirectory(), "worklog 경로는 실제 디렉터리여야 합니다");
+    assert(!entry || (entry.isDirectory() && realpathSync(path) === path), "worklog 경로는 실제 디렉터리여야 합니다");
   }
   return path;
 }
 
 /**
- * 작업공간의 저장소별 디렉터리에서 브랜치별 worklog 경로를 계산합니다.
+ * @param {string} repositoryPath Git 작업 트리 경로
+ * @param {string} [workspace] 세션 시작 경로
+ * @returns {string} 예약 이름과 충돌하지 않는 원본 저장소별 기록 디렉터리
+ * @throws {Error} 원본을 확인할 수 없거나 기록 디렉터리가 링크인 경우
+ */
+export function worklogDirectory(repositoryPath, workspace) {
+  const { name } = resolveRepositoryIdentity(repositoryPath);
+  const folder = name.replaceAll("%", "%25").replace(/^_(?=metric$)/iu, "%5F");
+  const path = join(workspaceWorklogs(workspace), folder);
+  const entry = lstatSync(path, { throwIfNoEntry: false });
+  assert(!entry || entry.isDirectory() && realpathSync(path) === path, "worklog 경로는 실제 디렉터리여야 합니다");
+  return path;
+}
+
+/**
+ * 작업공간에서 Git 원본과 브랜치별 worklog 경로를 계산합니다.
  * @param {string} repositoryPath Git 작업 트리 경로
  * @param {string} [selectedBranch] 현재 checkout과 다른 조사 대상 브랜치
- * @param {string} [scope] 하네스 기록이면 harness
+ * @param {string} [workspace] 세션 시작 경로
+ * @throws {Error} 브랜치 또는 기록 경로가 안전하지 않은 경우
  * @returns {{repository: string, branch: string, path: string}} 현재 대상
  */
-export function worklogTarget(repositoryPath, selectedBranch, scope) {
+export function worklogTarget(repositoryPath, selectedBranch, workspace) {
   const identity = resolveRepositoryIdentity(repositoryPath);
   const repositoryRoot = identity.root;
   const repository = identity.name;
   const branch = selectedBranch ?? git(repositoryRoot, ["branch", "--show-current"]).trim();
   assert(branch, "detached HEAD에서는 브랜치별 worklog을 기록할 수 없습니다");
   git(repositoryRoot, ["check-ref-format", "--branch", branch]);
-  const path = join(worklogDirectory(repositoryPath, scope), worklogFilename(branch));
+  const path = join(worklogDirectory(repositoryPath, workspace), worklogFilename(branch));
   const entry = lstatSync(path, { throwIfNoEntry: false });
-  assert(!entry || entry.isFile(), "worklog 경로는 실제 파일이어야 합니다");
-  return { repository, branch, ...(scope ? { scope } : {}), path };
+  assert(!entry || (entry.isFile() && entry.nlink === 1), "worklog 경로는 실제 파일이어야 합니다");
+  return { repository, branch, path };
 }
 
 /**
@@ -144,7 +157,7 @@ export function worklogTarget(repositoryPath, selectedBranch, scope) {
  * @returns {number} 작업 항목 수
  */
 export function validateWorklogContent(content, branch) {
-  if (typeof content === "string") content = content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n\s*/u, "");
+  if (typeof content === "string") content = content.replaceAll("\r\n", "\n").replace(/^---\n[\s\S]*?\n---\n\s*/u, "");
   assert(typeof content === "string" && content.startsWith(`# Worklog: ${branch}\n`), "worklog H1에 작업 브랜치를 기록해야 합니다");
   const entries = content.match(/^## \d{4}-\d{2}-\d{2} .+$/gmu) ?? [];
   assert(entries.length > 0, "worklog에 날짜와 작업명을 가진 기록이 필요합니다");
@@ -424,7 +437,7 @@ export async function validateDocsLinks(content, path, docsRoot) {
       assert(stat.isDirectory() && !stat.isSymbolicLink(), "문서 링크 상위 경로는 실제 디렉터리여야 합니다");
     }
     const stat = await lstat(target);
-    assert(stat.isFile() && !stat.isSymbolicLink() && await realpath(target) === target, "문서 링크 대상은 docs 안의 실제 파일이어야 합니다");
+    assert(stat.isFile() && stat.nlink === 1 && await realpath(target) === target, "문서 링크 대상은 docs 안의 실제 파일이어야 합니다");
     checked.add(target);
   };
   assert(/\.md$/iu.test(path), "삽입 문서는 docs 안의 Markdown 파일이어야 합니다");
@@ -460,7 +473,7 @@ export async function validateDocsLinks(content, path, docsRoot) {
 /**
  * 작업 기록 본문의 링크를 해당 기록이 속한 docs 전체를 기준으로 검사합니다.
  * @param {string} content worklog Markdown 본문
- * @param {string} path docs/worklogs/{범주} 아래 worklog의 절대 경로
+ * @param {string} path docs/worklogs/<저장소명> 아래 worklog의 절대 경로
  * @returns {Promise<number>} 확인한 docs 내부 문서 링크 수
  * @throws {Error} 문서 경계·파일·제목 검사에 실패할 때
  */
@@ -472,11 +485,12 @@ export async function validateWorklogLinks(content, path) {
  * worklog의 위치, 브랜치, 작업별 기록과 민감정보 경계를 검증합니다.
  * @param {string} repositoryPath Git 작업 트리 경로
  * @param {string} [selectedBranch] 현재 checkout과 다른 조사 대상 브랜치
- * @param {string} [scope] 하네스 기록이면 harness
+ * @param {string} [workspace] 세션 시작 경로
+ * @throws {Error} 작업 기록이나 링크에 오류가 있는 경우
  * @returns {Promise<{status: "OK", repository: string, branch: string, entries: number, links: number, path: string}>} 검증 결과
  */
-export async function validateWorklog(repositoryPath, selectedBranch, scope) {
-  const target = worklogTarget(repositoryPath, selectedBranch, scope);
+export async function validateWorklog(repositoryPath, selectedBranch, workspace) {
+  const target = worklogTarget(repositoryPath, selectedBranch, workspace);
   const directory = dirname(target.path);
   for (const path of [dirname(directory), directory]) {
     const metadata = await lstat(path);
@@ -496,55 +510,60 @@ export async function validateWorklog(repositoryPath, selectedBranch, scope) {
  * 현재 작업 트리의 미커밋 소스 변경이 브랜치별 worklog에 기록됐는지 확인합니다.
  * @param {string} repositoryPath Git 작업 트리 경로
  * @param {string} [selectedBranch] 조사 대상 작업 브랜치
+ * @param {string} [workspace] 세션 시작 경로
+ * @throws {Error} 현재 브랜치와 다르거나 변경 파일이 누락된 경우
  * @returns {Promise<{status: "OK"|"SKIPPED", repository: string, branch: string, changedFiles: string[], path?: string}>} 대조 결과
  */
-export async function checkWorklogCoverage(repositoryPath, selectedBranch) {
+export async function checkWorklogCoverage(repositoryPath, selectedBranch, workspace) {
   const identity = resolveRepositoryIdentity(repositoryPath);
-  const target = worklogTarget(repositoryPath, selectedBranch);
+  const target = worklogTarget(repositoryPath, selectedBranch, workspace);
   assert(target.branch === git(identity.root, ["branch", "--show-current"]).trim(), "worklog 대조는 현재 checkout 브랜치만 검사합니다");
   const changedFiles = changedSourceFiles(identity.root);
   if (!changedFiles.length) return { status: "SKIPPED", repository: target.repository, branch: target.branch, changedFiles, reason: "NO_UNCOMMITTED_SOURCE_CHANGES" };
-  const records = [], missingFiles = [];
-  for (const scope of [undefined, "harness"]) {
-    const files = changedFiles.filter((path) => (path === "AGENTS.md" || path.startsWith(".agents/")) === Boolean(scope));
-    if (!files.length) continue;
-    const record = await validateWorklog(repositoryPath, target.branch, scope);
-    const recordedFiles = recordedSourceFiles(await readFile(record.path, "utf8"));
-    missingFiles.push(...files.filter((path) => !recordedFiles.has(path)));
-    records.push(record.path);
-  }
+  const record = await validateWorklog(repositoryPath, target.branch, workspace);
+  const recordedFiles = recordedSourceFiles(await readFile(record.path, "utf8"));
+  const missingFiles = changedFiles.filter((path) => !recordedFiles.has(path));
   assert(!missingFiles.length, `worklog 변경 사항에 소스 파일 기록이 없습니다: ${missingFiles.join(", ")}`);
-  return { status: "OK", repository: target.repository, branch: target.branch, changedFiles, path: records[0], ...(records.length > 1 ? { paths: records } : {}) };
+  return { status: "OK", repository: target.repository, branch: target.branch, changedFiles, path: record.path };
 }
 
 async function main(args) {
-  const harness = args.includes("--harness");
-  args = args.filter((value) => value !== "--harness");
+  const positional = [], repositories = [];
+  let workspace;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (!arg.startsWith("--")) { positional.push(arg); continue; }
+    assert(arg === "--workspace" || arg === "--repo", "지원하지 않는 옵션입니다");
+    const value = args[++i];
+    assert(value?.trim() && !value.startsWith("--"), "옵션 뒤에 경로가 필요합니다");
+    if (arg === "--repo") repositories.push(value);
+    else {
+      assert(!workspace, "작업공간은 하나만 지정하세요");
+      workspace = value;
+    }
+  }
+  args = positional;
   const [command, repositoryPath = process.cwd(), argument] = args;
+  assert(command === "metadata" || !repositories.length, "--repo는 metadata에만 사용할 수 있습니다");
   if (command === "metadata") {
-    assert(!harness, "metadata는 저장소·하네스·공통 작업을 함께 갱신합니다");
-    assert(args.length <= 3, "사용법: node scripts/worklog.mjs metadata [REPOSITORY] [SESSION_ROOT]");
+    assert(args.length <= 3, "사용법: node scripts/worklog.mjs metadata [REPOSITORY] [SESSION_ROOT] [--workspace DIR] [--repo DIR ...]");
     const { collectWorklogs } = await import("./worklog-integration.mjs");
     const sourceRoot = argument ? resolve(argument) : undefined;
-    console.log(JSON.stringify(await collectWorklogs(repositoryPath, sourceRoot, dirname(worklogDirectory(repositoryPath)))));
+    console.log(JSON.stringify(await collectWorklogs(args[1] ?? workspace ?? (process.env.BLACKTOKKI_WORKSPACE || process.cwd()), sourceRoot, workspace, repositories)));
     return;
   }
   if (args.length > 3 || !["path", "validate", "check"].includes(command)) {
-    throw new Error("사용법: node scripts/worklog.mjs <path|validate|check> [REPOSITORY] [BRANCH]");
+    throw new Error("사용법: node scripts/worklog.mjs <path|validate|check|metadata> [REPOSITORY] [BRANCH] [--workspace DIR]");
   }
-  assert(!harness || command !== "check", "check는 저장소·하네스 소스 변경을 함께 대조합니다");
-  const scope = harness ? "harness" : undefined;
-  const result = command === "path" ? worklogTarget(repositoryPath, argument, scope)
-    : command === "validate" ? await validateWorklog(repositoryPath, argument, scope)
-      : await checkWorklogCoverage(repositoryPath, argument);
+  const result = command === "path" ? worklogTarget(repositoryPath, argument, workspace)
+    : command === "validate" ? await validateWorklog(repositoryPath, argument, workspace)
+      : await checkWorklogCoverage(repositoryPath, argument, workspace);
   console.log(JSON.stringify(result, null, 2));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    await main(process.argv.slice(2));
-  } catch (error) {
+  main(process.argv.slice(2)).catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 2;
-  }
+  });
 }

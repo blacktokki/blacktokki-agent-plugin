@@ -1,16 +1,20 @@
 /**
- * 로컬 세션 근거를 날짜별 숫자로 집계하고 중앙 worklog의 frontmatter만 갱신합니다.
+ * 로컬 세션 근거를 날짜별 숫자로 집계하고 브랜치별 Markdown YAML과 JSON을 함께 갱신합니다.
  * 원문 대화와 식별자는 저장하지 않으며, 입력 읽기 실패나 동시 수정 시 본문을 보존합니다.
  * @module worklog-metadata
  */
-import { constants, lstatSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { constants, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { createServer } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { UNRESOLVED_BRANCH, bounds, checkout_candidates, checkout_history, database, day, jsonl, stable_checkout, valid_branch } from "./lib/worklog-lib.mjs";
+import { worklogParts } from "./lib/project-data.mjs";
+import { UNRESOLVED_BRANCH, bounds, checkout_candidates, checkout_history, database, day, jsonl, stable_checkout, valid_branch, worklogFilename } from "./lib/worklog-lib.mjs";
 
 export * from "./lib/worklog-lib.mjs";
 
@@ -144,11 +148,35 @@ export function improves(previous, next) {
   return better;
 }
 
+// Windows에서는 같은 실제 폴더의 갱신자끼리 이름 있는 파이프 하나를 선점한다.
+// 연결이나 자료 전송 없이 소유권만 사용하며 프로세스가 끝나면 OS가 회수한다.
+async function withWindowsLock(central, action) {
+  const id = createHash("sha256").update(realpathSync(central).toLowerCase()).digest("hex");
+  const deadline = Date.now() + 300_000;
+  for (;;) {
+    const server = createServer((socket) => socket.destroy());
+    try {
+      await new Promise((resolve, reject) => {
+        server.once("error", reject);
+        server.listen({ path: "\\\\.\\pipe\\blacktokki-worklog-" + id, exclusive: true }, resolve);
+      });
+    } catch (error) {
+      if (error.code !== "EADDRINUSE") throw error;
+      if (Date.now() >= deadline) throw new Error("worklog 갱신 잠금을 얻지 못했습니다. 원본을 보존했습니다");
+      await delay(50);
+      continue;
+    }
+    try { return await action(); }
+    finally { await new Promise((resolve) => server.close(resolve)); }
+  }
+}
+
 /**
- * 중앙 디렉터리의 열린 파일 기술자에 OS 잠금을 건 뒤 읽기부터 쓰기까지 직렬화한다.
+ * 중앙 디렉터리별 OS 잠금을 건 뒤 읽기부터 쓰기까지 직렬화한다.
  * 획득 실패 시 쓰지 않으며 예외·프로세스 종료 시 기술자와 함께 잠금이 해제된다.
  */
 export async function withWorklogLock(central, action) {
+  if (process.platform === "win32") return withWindowsLock(central, action);
   const dir = await open(central, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
   try {
     const mac = process.platform === "darwin";
@@ -167,8 +195,8 @@ export async function withWorklogLock(central, action) {
  * 오늘·미기록·미완성 날짜의 세션·입력·실행 구간을 집계하고 확정치·본문·다른 frontmatter를 보존합니다.
  * @param {string} repository 대상 Git 원본의 절대 경로
  * @param {string} source_root 세션 JSONL과 읽기 전용 SQLite가 있는 경로
- * @param {string} worklogs 중앙 저장소별 worklog 경로
- * @param {object} [options={}] 내부 통합용 범위·근거 전달·쓰기 준비 옵션; 원천 근거는 파일에 저장하지 않음
+ * @param {string} worklogs Git 원본의 브랜치 기록 폴더
+ * @param {object} [options={}] 집계 기준일과 저장 직전 검증 콜백
  * @returns {Promise<object>} 파일·날짜·완전성·읽기 오류 개수
  * @throws {Error} 경로 경계, 입력 해독 또는 집계 중 동시 수정이 확인된 경우
  */
@@ -182,26 +210,53 @@ export async function collect(repository, source_root, worklogs, options = {}) {
     throw error;
   }
   worklogs = realpathSync(worklogs);
-  const run = () => collectScope(repository, source_root, worklogs, options);
-  // 통합 경로에서는 호출자가 이미 같은 중앙 잠금을 보유하고 쓰기도 담당한다.
-  return options.updates ? run() : withWorklogLock(dirname(worklogs), run);
+  const { collectLocked, collectWorklogs } = await import("./worklog-integration.mjs");
+  const isCentral = (path) => path.endsWith(sep + join(...worklogParts));
+  const central = isCentral(worklogs) ? worklogs : dirname(worklogs);
+  if (isCentral(central)) {
+    const workspace = resolve(central, ...worklogParts.map(() => ".."));
+    const { worklogDirectory } = await import("./worklog.mjs");
+    if (central !== worklogs && worklogDirectory(repository, workspace) !== worklogs) throw new Error("작업공간과 저장소별 기록 경로가 일치하지 않습니다");
+    return collectWorklogs(repository, source_root, workspace);
+  }
+  return withWorklogLock(worklogs, () => collectLocked(worklogs, [{ repository, worklogs }], source_root, options));
 }
 
-async function collectScope(repository, source_root, worklogs, options) {
+/**
+ * @param {string} worklogs 저장소 한 곳의 기록 폴더
+ * @param {string} today 서울 기준 오늘
+ * @returns {Map<string,object>} 브랜치별 본문, 원본 바이트와 과거 지표
+ * @throws {Error} 파일명, 제목 또는 파일 유형을 검증할 수 없는 경우
+ */
+export function readDocuments(worklogs, today) {
   const documents = new Map();
-  const today = options.today ?? day(Date.now());
   for (const name of readdirSync(worklogs).filter((item) => item.endsWith(".md")).sort()) {
     const path = join(worklogs, name), stat = lstatSync(path);
-    if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("worklog 경로는 실제 파일이어야 합니다");
+    if (!stat.isFile() || stat.nlink !== 1) throw new Error("worklog 경로는 실제 파일이어야 합니다");
     const bytes = readFileSync(path), content = worklog_text(bytes), [, body] = document_body(content);
     const branch = body.match(/^# Worklog: (.+)\r?\n/u);
     const dates = [...new Set([...body.matchAll(/^## (\d{4}-\d{2}-\d{2}) /gmu)].map((match) => match[1]))].sort();
     if (!branch || !dates.length) throw new Error("worklog H1과 날짜별 항목이 필요합니다");
+    if (!valid_branch(branch[1]) || worklogFilename(branch[1]) !== name || documents.has(branch[1])) {
+      throw new Error("worklog 파일명과 브랜치가 일치해야 합니다");
+    }
     documents.set(branch[1], { path, bytes, content, dates, previous: previous_metrics(content, today) });
   }
-  if (!documents.size) return { files: 0, dates: 0 };
+  return documents;
+}
+
+/**
+ * @param {object} scope 원본 저장소와 검증된 브랜치별 문서
+ * @param {string} [sourceRoot] 읽기 전용 세션 자료 위치
+ * @param {object[]} updates 잠금 안에서 함께 저장할 변경 목록
+ * @returns {Promise<object>} 날짜별 집계 근거와 진단 결과
+ * @throws {Error} 원천 파일 또는 날짜를 해석할 수 없는 경우
+ */
+export async function collectBranches(scope, sourceRoot, updates) {
+  const { repository, worklogs, documents } = scope;
+  const source_root = resolve(sourceRoot ?? join(homedir(), ".codex"));
   const allDates = [...new Set([...documents.values()].flatMap((document) => document.dates))].sort();
-  const hasUpdates = options.readEvidence || [...documents.values()].some((document) => document.dates.some((date) => document.previous.get(date)?.values.data_completeness !== true));
+  const hasUpdates = scope.readEvidence || [...documents.values()].some((document) => document.dates.some((date) => document.previous.get(date)?.values.data_completeness !== true));
   const lower = bounds(allDates[0])[0], upper = bounds(allDates.at(-1))[1];
   const sessions = new Map(), diagnostics = { invalid_items: 0, database_errors: 0, jsonl_errors: 0 };
   const worklogNames = new Map([...documents].map(([branch, document]) => [document.path.split(/[\\/]/u).at(-1), branch]));
@@ -213,7 +268,7 @@ async function collectScope(repository, source_root, worklogs, options) {
   const unknownDates = new Set(), unknownCells = new Set(), seenTurns = new Set(), seenMessages = new Set();
   function cellFor(branch, date) {
     const id = key(branch, date);
-    if (!cells.has(id)) cells.set(id, { sessions: new Set(), messages: [], messageEvidence: new Map(), bySession: new Map(), time_observed: false, partial: false });
+    if (!cells.has(id)) cells.set(id, { sessions: new Set(), messages: new Map(), bySession: new Map(), time_observed: false, partial: false });
     return cells.get(id);
   }
   for (const [sid, session] of sessions) {
@@ -268,7 +323,6 @@ async function collectScope(repository, source_root, worklogs, options) {
         }
         continue;
       }
-      if (options.scope?.endsWith("-harness") && !turn.categories.has("harness")) continue;
       for (const date of affected) {
         if (!documents.get(selected).dates.includes(date)) continue;
         const cell = cellFor(selected, date), [a, b] = bounds(date);
@@ -288,24 +342,24 @@ async function collectScope(repository, source_root, worklogs, options) {
         if (seenMessages.has(messageKey)) continue;
         seenMessages.add(messageKey);
         const cell = cellFor(selected, date);
-        cell.messages.push(metrics);
-        cell.messageEvidence.set(mid ? JSON.stringify(["id", mid.replace(/^msg_/u, "")]) : JSON.stringify(["turn", sid, turn.id, position]), metrics);
+        cell.messages.set(mid ? messageKey : JSON.stringify(["turn", sid, turn.id, position]), metrics);
       }
     }
   }
-  const counts = {}, updates = [];
+  const counts = {};
   for (const [branch, document] of documents) {
     const lines = ["worklog_metrics:", "  timezone: Asia/Seoul", "  dates:"];
     for (const date of document.dates) {
       const previous = document.previous.get(date);
       const cell = cellFor(branch, date), available = Boolean(cell.sessions.size);
       const completeness = available ? !(cell.partial || unknownDates.has(date) || unknownCells.has(key(branch, date)) || Object.values(diagnostics).some(Boolean)) : null;
+      const messages = [...cell.messages.values()];
       const values = {
         sessions: available ? cell.sessions.size : null,
-        input_messages: available ? cell.messages.length : null,
-        input_message_bytes: available && cell.messages.every((message) => message.bytes !== null) ? cell.messages.reduce((sum, message) => sum + message.bytes, 0) : null,
+        input_messages: available ? messages.length : null,
+        input_message_bytes: available && messages.every((message) => message.bytes !== null) ? messages.reduce((sum, message) => sum + message.bytes, 0) : null,
       };
-      const files = cell.messages.reduce((sum, message) => sum + message.file_attachments, 0);
+      const files = messages.reduce((sum, message) => sum + message.file_attachments, 0);
       if (files) values.file_attachments = files;
       const [total, concurrent] = cell.time_observed ? sessionTimes(cell.bySession) : [null, null];
       Object.assign(values, { total_work_time_ms: total, concurrent_work_time_ms: concurrent, data_completeness: completeness });
@@ -314,20 +368,17 @@ async function collectScope(repository, source_root, worklogs, options) {
       counts[status] = (counts[status] ?? 0) + 1;
       cell.observed = values;
       cell.selected = keep ? previous.values : values;
-      if (keep) lines.push(...previous.lines);
-      else lines.push(`    "${date}":`, ...Object.entries(values).map(([name, value]) => `      ${name}: ${JSON.stringify(value)}`));
+      if (keep && previous.lines) lines.push(...previous.lines);
+      else lines.push(`    "${date}":`, ...Object.entries(cell.selected).map(([name, value]) => `      ${name}: ${JSON.stringify(value)}`));
     }
-    if (document.dates.every((date) => document.previous.get(date)?.values === cells.get(key(branch, date)).selected)) continue;
+    if (document.dates.every((date) => {
+      const saved = document.previous.get(date);
+      return saved?.lines && saved.values === cells.get(key(branch, date)).selected;
+    })) continue;
     const after = with_metrics(document.content, lines);
     if (after !== document.content) updates.push({ path: document.path, before: document.bytes, after });
   }
-  options.capture?.({ documents, cells, diagnostics });
-  if (options.updates) options.updates.push(...updates);
-  else for (const update of updates) {
-    if (lstatSync(update.path).isSymbolicLink() || !readFileSync(update.path).equals(update.before)) throw new Error("worklog가 갱신 중 변경되었습니다. 현재 내용을 보존했으므로 다시 실행하세요");
-    writeFileSync(update.path, update.after);
-  }
-  return { files: documents.size, dates: Object.values(counts).reduce((sum, count) => sum + count, 0), data_completeness: counts, diagnostics };
+  return { documents, cells, diagnostics, data_completeness: counts };
 }
 
 async function main(args) {

@@ -2,9 +2,9 @@
 
 ## 소유 범위
 
-- 독립 저장소의 `plugin.json`은 Agent Plugins 1.0.0 명세를 따른다. `skills/`에는 내장 스킬 3개와 각 스킬의 전용 자료를 커밋한다. 외부 스킬 4개는 같은 폴더에 내려받고 루트 `.gitignore`에서 개별적으로 제외한다. 사용처의 저장소 목록, 조직별 지침, 서비스 인증과 MCP 설정은 가져오지 않는다.
+- 독립 저장소의 `plugin.json`은 Agent Plugins 1.0.0 명세를 따른다. `skills/`에는 내장 스킬 3개와 각 스킬의 전용 자료를 커밋한다. 외부 스킬 4개는 `.agents/skills/`에 내려받고 루트 `.gitignore`에서 개별적으로 제외한다. 사용처의 저장소 목록, 조직별 지침, 서비스 인증과 MCP 설정은 가져오지 않는다.
 - 사용자 지정 경로나 현재 작업 트리에서 원본 Git 저장소 범위를 확인한다. 소스는 실제 작업 트리에서 읽는다. [설계 결정](docs/decisions/README.md)에 공용 코드와 기록의 소유 범위를 설명한다.
-- 외부 스킬은 `rules/external-skills.json`의 공개 원본과 고정 커밋으로 관리한다. 수동 준비 또는 에이전트의 첫 사용 시 작업 트리에 없는 스킬만 설치한다. 설치 방식에 관계없이 플러그인 자체에서는 `skills/`를, 다른 작업 트리에서는 `.agents/plugins/blacktokki-agent-plugin/skills/`를 사용한다. 플러그인을 설치하거나 세션을 시작할 때는 외부 스킬을 내려받지 않는다.
+- 외부 스킬은 `rules/external-skills.json`의 원본과 고정 커밋으로 관리한다. 수동 준비 또는 첫 사용 시 `npx skills add`로 누락된 스킬만 설치한다. 설치 위치는 기본적으로 현재 작업 트리의 `.agents/skills/`다. Git 작업 트리 밖의 상위 폴더에 플러그인을 등록하고 그곳에서 세션을 시작한 경우 그 폴더 아래의 저장소들이 외부 스킬을 공유한다. 플러그인 설치와 세션 시작 때는 내려받지 않는다.
 - 내장 스킬은 결과를 채팅에서 제공한다. 검토와 요약만 요청받으면 대상 소스를 변경하지 않는다. 구현은 요청한 범위에서 진행한다. 작업 결과를 외부에 게시하거나 Git 인덱스·커밋·브랜치·원격 저장소·배포 상태를 바꾸지 않는다.
 
 ## 수정할 위치
@@ -14,9 +14,9 @@
 | 플러그인 이름, 버전과 표시 정보 | `plugin.json` |
 | 사용자 단위 설치와 저장소별 배포 범위 | `marketplace.json`, `.agents/plugins/marketplace.json`, `.gitattributes`, `scripts/project-plugin.mjs` |
 | 내장 스킬의 판단 기준, 호출 예시와 보조 자료 | `skills/<스킬명>/SKILL.md`, 같은 폴더의 `agents/openai.yaml`과 `references/` |
-| 외부 스킬의 원본, 버전, 설치 동작 | `rules/external-skills.json`, `hooks/hooks.json`, `scripts/ensure-skills.mjs`, `scripts/lib/project-skills.mjs` |
+| 외부 스킬의 원본, 버전, 설치 동작 | `rules/external-skills.json`, `hooks/hooks.json`, `scripts/ensure-skills.mjs`, `scripts/lib/project-skills.mjs`, `scripts/lib/project-data.mjs` |
 | Git 원본 및 작업 트리 판별, 변경 전후 스냅샷 | `scripts/lib/repositories.mjs`, `scripts/snapshot-repository.mjs` |
-| 기록 검증과 지표 집계 | `scripts/worklog.mjs`, `scripts/worklog-metadata.mjs`, `scripts/worklog-integration.mjs`, `scripts/lib/worklog-lib.mjs` |
+| 기록 검증과 지표 집계 | [작업 기록 명령](scripts/worklog.mjs), `scripts/worklog-metadata.mjs`, `scripts/worklog-integration.mjs`, `scripts/lib/worklog-lib.mjs` |
 | 민감정보 분류, 의미 평가 사례와 채점 | `rules/redaction.json`, `rules/evaluation-taxonomy.json`, `evals/cases/`, `scripts/evaluate-harness.mjs` |
 
 ## 구현 원칙
@@ -28,27 +28,84 @@
 - [평가 사례](evals/README.md)는 가상의 입력으로 재현한다. 개별 의미 실패는 `EVAL_ONLY`에서 시작한다. 반복된 판단 오류와 기계적으로 재현할 수 있는 위반을 구분해 각각 스킬이나 검증 코드에 반영한다.
 - 주간 요약은 기존 기록과 지표만 읽는다. 기록 작성과 세션 지표 갱신은 별도 작업으로 수행한다.
 
+## 외부 스킬 준비
+
+내장 스킬 첫 사용 시 또는 사용자가 준비를 요청한 경우에만 대상 작업 트리에서 준비한다. 세션 시작 훅은 준비 대상을 안내한다. 설치된 스킬은 현재 읽은 `SKILL.md`의 실제 디렉터리에서 두 단계 위를 플러그인 루트로 사용한다. 사용자 설치 캐시의 위치나 버전 문자열을 고정하지 않는다.
+
+| 실행 위치 | 명령 |
+| --- | --- |
+| 대상 프로젝트 루트에서 사용자 단위 설치본 사용 | `node "<PLUGIN_ROOT>/scripts/ensure-skills.mjs" .` |
+| 여러 저장소를 담은 워크스페이스 루트에서 공유 | `node .agents/plugins/blacktokki-agent-plugin/scripts/ensure-skills.mjs .` |
+| 대상 프로젝트 루트에서 저장소별 설치본 사용 | `node .agents/plugins/blacktokki-agent-plugin/scripts/ensure-skills.mjs .` |
+| 플러그인 개발 원본에서 자체 준비 | `node scripts/ensure-skills.mjs .` |
+
+`<PLUGIN_ROOT>`는 확인한 실제 경로로 바꾼다. 다른 작업 트리를 준비할 때는 마지막 인수에 그 경로를 전달한다. 준비 명령은 외부 스킬을 설치하는 루트의 `.gitignore`에 외부 스킬 네 폴더, 작업 기록과 임시 폴더의 누락 규칙을 추가한다. 연결된 작업 트리라면 Git 원본에서도 작업 기록 제외 규칙을 확인한다. 기존 Git 추적 상태와 `skills-lock.json`은 유지한다.
+
+결과의 `skills`에서 이름별 `path`는 검증된 `SKILL.md` 파일이고 `installed`는 이번에 설치했는지를 나타낸다. `false`이면 기존 설치를 재사용한 것이다. 목록을 다시 불러오기 전에도 해당 경로로 읽을 수 있다. 일부 설치가 실패하면 `errors`와 성공한 항목을 함께 확인한다. 경로 충돌이나 기존 편집은 덮어쓰지 않는다.
+
 ## 외부 스킬 갱신
 
 외부 스킬 본문을 배포본에 넣지 않는다. 원본과 라이선스, 전체 커밋 해시와 디렉터리를 확인한다. `scripts/worklog.mjs`의 `SOURCE_FILE_PATTERN`에 해당하는 파일은 해당 커밋의 바이트로 SHA-256을 계산하고 `sourceSha256`에 스킬 기준 상대 경로별로 기록한다. [작업 기록 검사](#작업-기록-작성과-검증)에서 설치 원본과 편집한 파일을 구분하는 근거다.
 
-설치기는 임시 Git 저장소에서 커밋을 확인하고 일반 파일과 실행 권한을 복원한다. 받은 코드를 실행하지 않는다. `SKILL.md`의 이름을 검증한 폴더만 설치한다. `software-architecture`는 새로 설치할 때 독립적인 자동 호출을 끄고 설계 검토에 필요할 때 읽는다. 기존 설치를 재사용하므로 버전 변경은 빈 작업 트리에서도 시험한다.
+설치기는 스킬마다 빈 임시 폴더에서 다음 명령을 실행한다. `URL`은 `https://github.com/<원본>/tree/<고정 커밋>`에 스킬 하위 경로가 있으면 덧붙인다. `NAME`은 고정 목록의 스킬 이름이다.
+
+```sh
+npx --yes --ignore-scripts skills@1.12.2 add URL --skill NAME --agent universal --project --copy --yes --json
+```
+
+임시 `skills-lock.json`의 원본, 커밋, 스킬 경로와 복사 방식을 확인한다. `includeLicense` 스킬에 누락된 루트 `LICENSE`는 같은 커밋에서 가져온다. 일반 파일과 디렉터리만 허용하고 `SKILL.md`의 이름을 검증한다. `software-architecture`는 새로 설치할 때 독립적인 자동 호출을 끄고 설계 검토에 필요할 때 읽는다. 검증한 폴더만 옮기며 받은 스킬 코드를 실행하지 않는다. 실패 시 `errors`를 확인하고 원인을 해결한 뒤 같은 준비 명령을 다시 실행한다.
 
 ## 작업 기록 작성과 검증
 
-[사용 예시](README.md#기록-작성과-검증)의 명령은 플러그인 루트에서 실행한다. `REPOSITORY`에는 대상 Git 작업 트리나 하위 폴더를 지정한다. 플러그인 자체의 일반 기록과 하네스 기록, 통합 지표는 Git 원본의 `docs/worklogs/` 아래에 모으고 루트 `.gitignore`로 제외한다. 다른 저장소는 기존 작업공간의 `.blacktokki-agent-plugin/docs/worklogs/`를 사용한다.
+플러그인 루트에서 실행한다. `WORKSPACE`는 대화 세션을 시작한 워크스페이스의 절대 경로로 고정하고 `REPOSITORY`에는 대상 Git 작업 트리나 하위 폴더를 지정한다. 워크스페이스는 Git 저장소가 아니어도 된다. 여러 루트가 열려 있으면 해당 세션의 프로젝트 루트를 사용한다. `--workspace`가 `BLACKTOKKI_WORKSPACE` 환경 변수보다 우선하며 둘 다 없으면 실행 경로를 사용한다. 작업 디렉터리 이동 후에도 같은 `--workspace`를 전달한다.
 
-1. `node scripts/worklog.mjs path REPOSITORY`가 반환한 `path`를 사용한다. 제품 코드와 테스트는 기본 경로, 루트 `AGENTS.md`와 `.agents/` 아래 도구는 `--harness` 경로에 기록한다. 필요한 범주만 작성한다. detached HEAD에서 기존 기록을 찾을 때는 `path`와 `validate`에 저장소 경로 뒤로 브랜치 이름을 지정한다.
+`WORKSPACE/.agents/plugins/blacktokki-agent-plugin/docs/worklogs/<저장소명>/<브랜치>.md`에 기록한다. 같은 작업공간의 같은 Git 원본과 브랜치는 파일을 공유한다. 한 요청에서 여러 저장소나 브랜치를 수정하면 각 파일에 해당 변경을 기록한다. 작업공간이 Git 관리 대상이면 처음 쓰기 전에 [외부 스킬 준비](#외부-스킬-준비) 시 반영한 제외 규칙을 작업공간에서 `git check-ignore`로 확인한다.
+
+1. `node scripts/worklog.mjs path REPOSITORY --workspace WORKSPACE`가 반환한 `path`를 사용한다. 조회 시 파일은 생성되지 않는다. 새 기록에는 제품 코드, 테스트, 에이전트 지침과 개발 도구 변경을 함께 적는다. detached HEAD에서 기존 기록을 찾을 때는 `path`와 `validate`에 저장소 경로 뒤로 브랜치 이름을 지정한다.
 2. 첫 제목은 `# Worklog: <원래 브랜치명>`으로 작성한다. 같은 파일에 `## YYYY-MM-DD <작업명>`과 결과 요약 한두 문장을 추가한다. 실행 순서가 중요할 때만 `### 사용 흐름`을 덧붙인다.
 3. `### 변경 사항`에는 변경 파일의 저장소 기준 상대 경로를 백틱으로 감싸고 무엇을 바꿨는지 적는다. 이어지는 `### 검증 결과`에는 실행한 명령과 관측한 결과, 생략 사유와 남은 위험을 적는다. 고객 식별자, 내부 주소, 이메일, IP와 인증 정보를 넣지 않는다.
-4. `node scripts/worklog.mjs validate REPOSITORY`로 지정한 기록의 제목, 날짜, 필수 내용, 민감정보와 [문서 링크](#문서-본문-연결)를 검사한다. 하네스 기록은 `--harness`를 붙여 검사한다.
-5. `node scripts/worklog.mjs check REPOSITORY`는 현재 브랜치의 두 범주를 함께 확인한다. `--harness`를 붙이지 않는다. 스테이징 여부와 관계없이 미커밋 소스와 Git에서 무시하지 않는 미추적 소스 중 `SOURCE_FILE_PATTERN`에 맞는 파일을 기록과 대조한다. 커밋한 변경이나 Markdown만 있으면 `SKIPPED`가 된다. 이때도 기록 자체는 `validate`로 검사한다.
+4. `node scripts/worklog.mjs validate REPOSITORY --workspace WORKSPACE`로 지정한 기록의 제목, 날짜, 필수 내용, 민감정보와 [문서 링크](#문서-본문-연결)를 검사한다.
+5. `node scripts/worklog.mjs check REPOSITORY --workspace WORKSPACE`는 현재 브랜치의 기록 한 개와 소스를 대조한다. 스테이징 여부와 관계없이 미커밋 소스와 Git에서 무시하지 않는 미추적 소스 중 `SOURCE_FILE_PATTERN`에 맞는 파일을 확인한다. 커밋한 변경이나 Markdown만 있으면 `SKIPPED`가 된다. 이때도 기록 자체는 `validate`로 검사한다.
 
-설치 경로와 내용이 고정 버전과 일치하는 미추적 외부 스킬 소스만 대조에서 제외한다. 편집하거나 스테이징한 파일과 직접 추가한 소스는 검사한다. 이 처리는 Git 상태와 스냅샷을 바꾸지 않는다.
+Git에서 제외한 외부 스킬은 미추적 소스 대조에 포함되지 않는다. 제외 규칙이 없는 작업 트리에서는 고정 원본과 일치하는 파일만 추가로 제외한다. 스테이징한 파일은 검사한다.
+
+### 작업 기록 예시
+
+예를 들어 `../alerts-api`의 `feature/retry-notifications` 브랜치에서 작업했다면 플러그인 루트에서 `node scripts/worklog.mjs path ../alerts-api --workspace WORKSPACE`로 경로를 확인한다. `worklogs/alerts-api/feature__retry-notifications.md`의 첫 항목은 다음과 같다.
+
+```markdown
+# Worklog: feature/retry-notifications
+
+## 2026-12-21 완료된 알림의 중복 전송 방지
+
+같은 알림을 다시 처리해도 발송 완료 이력이 있으면 전송을 건너뛴다.
+
+### 변경 사항
+
+- `src/send.mjs`에서 발송 전에 같은 알림 ID로 완료된 이력을 조회한다.
+- `tests/send.test.mjs`에 완료된 작업의 재전달과 첫 발송 실패 후 재시도 사례를 추가했다.
+
+### 검증 결과
+
+- `node --test tests/send.test.mjs`로 두 경우를 확인했다. 같은 작업을 동시에 처리하는 경우는 검증하지 않았다.
+```
+
+저장 후 `node scripts/worklog.mjs validate ../alerts-api --workspace WORKSPACE`와 `node scripts/worklog.mjs check ../alerts-api --workspace WORKSPACE`를 실행한다.
 
 ### 지표 갱신 결과 확인
 
-[세션 지표 갱신](README.md#세션-자료와-개인정보)을 요청받으면 먼저 대상 작업공간과 자료 폴더를 확인한다. `files`와 `dates`는 처리한 문서와 날짜 수, `integrated_files`는 공통 작업별 통합 JSON 수, `data_completeness`는 자료 상태별 집계다. 기록이 없으면 빈 폴더도 만들지 않는다. 오류는 `diagnostics`와 [지표 보존 조건](docs/decisions/2607-measure-concurrent-sessions.md#decision)을 확인한다. 잠금에 실패하면 경로와 다른 프로세스의 쓰기 여부를 먼저 확인한다.
+[세션 자료와 개인정보](README.md#세션-자료와-개인정보)의 범위를 지킨다. 사용자가 지표 갱신을 별도로 요청한 경우에만 대상 작업공간과 자료 폴더를 확인하고 아래 둘 중 한 명령을 실행한다. 세션 시작과 주간 요약에서는 실행하지 않는다.
+
+```sh
+node scripts/worklog.mjs metadata REPOSITORY --workspace WORKSPACE
+node scripts/worklog.mjs metadata REPOSITORY SESSION_ROOT --workspace WORKSPACE --repo OTHER_REPOSITORY
+```
+
+`SESSION_ROOT`는 자료 폴더다. `sessions/`와 `archived_sessions/`의 일반 JSONL 파일과 바로 아래의 SQLite 파일을 로컬에서 읽는다. SQLite 조회에는 JSON 출력을 지원하는 `sqlite3`가 필요하다.
+
+한 번 실행하면 해당 작업공간에 기록이 있는 원본들을 함께 처리한다. 워크스페이스가 Git 저장소가 아니어도 `REPOSITORY`에 `WORKSPACE` 자체를 지정할 수 있다. 작업공간 자체와 바로 아래에서 원본을 확인할 수 없는 저장소는 `--repo 경로`를 반복해 지정한다. 원본이 확인되지 않거나 명시한 서로 다른 원본의 이름이 같으면 중단한다. 각 문서의 YAML은 개별 수치, 공통 `_metric/<브랜치>.json`은 날짜별 대상 저장소와 중복 제거한 수치를 담는다. 여러 브랜치의 전체 수치는 그날의 파일명순 첫 번째 JSON의 `worklog_metrics.workspace_totals`에 한 번만 저장한다. [주간 요약 집계 기준](skills/make-weekly-summary/SKILL.md#일자별-지표와-총합)에 따라 범위를 확인한다.
+
+`files`와 `dates`는 처리한 문서와 날짜 수, `data_completeness`는 자료 상태별 집계다. 기록이 없으면 빈 폴더도 만들지 않는다. 오류는 `diagnostics`와 [지표 보존 조건](docs/decisions/2607-measure-concurrent-sessions.md#decision)을 확인한다. 잠금에 실패하면 경로와 다른 프로세스의 쓰기 여부를 먼저 확인한다.
 
 ## 문서 본문 연결
 
@@ -56,7 +113,7 @@
 
 ### 연결할 문서와 표현 찾기
 
-1. 플러그인 자체의 작업 기록과 설계 결정은 같은 `docs/`에 속한다. 공개 문서에 Git에서 제외한 로컬 기록으로 연결되는 링크를 넣지 않는다. 다른 저장소의 작업 기록은 작업공간의 `.blacktokki-agent-plugin/docs/`에 속한다. 삽입 문서와 목적지가 같은 루트에 있을 때만 상대 링크를 만든다. 브랜치·저장소·문서 종류가 달라도 이 경계 안에서 가장 직접적인 근거를 찾는다.
+1. 작업 기록의 문서 루트는 Git 원본의 `.agents/plugins/blacktokki-agent-plugin/docs/`이다. 개발 원본의 공개 `docs/`는 별도 경계다. 공개 문서에서 로컬 기록을 참조하지 않는다. 삽입 문서와 목적지가 같은 루트에 있을 때만 가장 직접적인 근거로 상대 링크를 만든다.
 2. 해당 루트의 모든 문서에서 같은 문맥의 제목과 본문, 기존 링크 표시명과 실제 목적지를 확인한다. 사용자에게서 별도로 열거받지 않은 표현도 포함한다. 표시명을 바꿀 때는 기존 표현과 새 표현을 모두 대조한다.
 3. 같은 표시명이 여러 목적지를 가리키면 본문과 앵커를 읽어 뜻이 일치하는 경우만 연결한다. 같은 파일을 연속으로 변경했다는 사실이나 단어 일치만으로는 근거가 부족하다. 불분명한 표현은 평문으로 둔다.
 4. 각 H2 항목의 제목부터 본문 순으로 키워드별 첫 언급에 연결한다. 첫 H2 앞의 서두도 한 항목이다. 제목에만 나온 표현도 포함한다. 같은 키워드의 유효한 링크가 해당 항목에 이미 있으면 그 위치를 유지하고 새 링크를 추가하지 않는다. 다른 표시명이 같은 목적지를 가리키는 경우는 별개다.
@@ -79,6 +136,7 @@
 
 ## 공개 파일과 변경 이력
 
+- README에는 설치, 사용 예시와 프로젝트에 미치는 영향을 설명한다. 개발 환경·테스트·배포 구조는 [플러그인 개발](README.md#플러그인-개발)에 모은다. 에이전트의 개발·기록 절차는 이 문서, 배포 후 실행할 스킬별 지침은 각 `SKILL.md`에 둔다. 배포본에서는 개발 전용 문서를 참조할 수 없다.
 - Git이 무시하지 않는 모든 경로와 본문에서 실제 사용처의 이름·별칭·조직 식별자·고유 업무 용어를 제외한다. 숨김 파일, 이력, ADR, 예시, 테스트와 검사 코드도 포함한다. 식별자를 분할하거나 인코딩해서 넣지 않는다. 가상 사례는 요청한 동작과 결과가 달라지는 조건을 설명한다.
 - 다른 저장소의 커밋 식별자, 내부 주소, 개인 정보, 인증 정보, 대화 원문과 로컬 기록을 싣지 않는다. 공개 CI의 민감정보 검사와 로컬의 비공개 검사어 대조를 구분한다. 검사어는 플러그인 밖에서 관리한다.
 - 스킬 추가·삭제, 입출력과 의존 관계, 수행 순서 변경 시 README의 `일반적인 작업 흐름`과 Mermaid를 함께 갱신한다. 스킬은 `name`을 한 줄로 쓴 사각형으로 표시하고 외부 스킬은 `(외부) 스킬명`으로 표시한다. 사용자가 요청한 작업은 실선, 그 범위에서 에이전트가 진행하는 단계는 점선으로 잇는다. 화살표에 문구를 넣지 않는다.
@@ -96,7 +154,7 @@ node scripts/evaluate-harness.mjs check
 
 - 공개 파일 검사는 추적 파일과 무시하지 않는 새 파일의 경로와 본문에서 개인 키, 인증 정보, 이메일, IP와 사용자 홈 경로 등을 확인한다. 심볼릭 링크는 대상 문자열만 검사한다. 공개 CI는 테스트 전에 이 검사를 실행한다. 과거 이력과 문맥에 의존하는 기밀은 별도로 검토한다.
 - 로컬 검사어는 `../.blacktokki-agent-plugin/private-terms.txt` 또는 `PLUGIN_PRIVATE_TERMS`에 한 줄씩 둔다. 없으면 사용처 검사를 건너뛴다. 비공개 검사어를 공개 CI나 외부 기여자에게 제공하지 않는다.
-- 설치 테스트는 로컬 Git 원격으로 경로 충돌, 편집 보존, 다운로드 실패와 재실행을 확인한다. CI는 SQLite CLI가 필요한 일부 테스트를 건너뛴다. 진단 스킬 자체는 설치한 프로젝트에서 해당 스킬의 `.nvmrc`가 지정한 Node.js 20으로 `bash <스킬 설치 경로>/harness-diagnostics/scripts/self-audit.sh`를 실행해 확인한다.
+- 설치 테스트는 임시 프로젝트와 모의 `npx skills` 명령으로 경로 충돌, 편집 보존, 다운로드 실패와 재실행을 확인한다. CI는 SQLite CLI가 필요한 일부 테스트를 건너뛴다. 진단 스킬 자체는 설치한 프로젝트에서 해당 스킬의 `.nvmrc`가 지정한 Node.js 20으로 `bash <스킬 설치 경로>/harness-diagnostics/scripts/self-audit.sh`를 실행해 확인한다.
 - 스킬이 바뀌면 실제 호출 경로, 매니페스트, [사용 흐름](README.md#일반적인-작업-흐름), 평가 자료와 격리한 설치본을 대조한다. 결과가 대상 작업 트리의 올바른 위치에 생기는지 확인한다. [평가 방법](evals/README.md#실행-방법)에 따라 구조 검사와 실제 응답 평가를 구분하고 중복·정보 과잉을 점검한다.
 - 하네스 엔지니어링 판정은 `타당`, `조건부 타당`, `부적합` 중 하나로 현재 채팅의 완료 응답으로만 보고한다. 해결한 문제, 수정 위치, 검증 근거, 실행 경계와 남은 위험을 요약한다.
 
@@ -106,4 +164,4 @@ node scripts/evaluate-harness.mjs check
 2. 공개할 파일과 과거 이력을 검토하고 [완료 확인](#완료-확인)의 검사를 실행한다. 관리자 로컬 환경의 `node --test scripts/__tests__/portability.test.mjs` 결과에서 검사 대상 파일 수와 사용처 검사 생략 여부를 확인한다.
 3. 배포 주소와 태그가 확정되면 [설치 예시](README.md#설치-방식-선택)를 실제 주소와 대조한다. `npx plugins`가 읽는 루트 `marketplace.json`의 문자열 경로와 `.agents/plugins/marketplace.json`의 로컬 경로가 같은 매니페스트를 가리키는지 확인한다.
 4. 격리한 사용자 홈에서 두 방식을 따로 시험한다. 사용자 단위 설치는 다른 저장소에서도 내장 스킬 3개가 보이고 세션 시작 훅은 읽기 전용이어야 한다. 저장소별 설치는 `npx giget`으로 내려받은 플러그인을 프로젝트 마켓플레이스에 등록하고 실행 프로세스에서만 켠다. 설치 후 호스트의 플러그인 목록에서 설치·활성 상태를 확인하고, 플러그인 소속 스킬 3개와 세션 시작 훅 1개를 대조한다. 기존 마켓플레이스 보존, TOML 미변경, 일반 세션 및 다른 작업 트리로의 노출 여부도 확인한다. 압축본에 스킬의 참조 문서와 실행 파일이 포함되고 개발 지침과 테스트는 제외되는지 확인한다.
-5. 플러그인 개발 저장소와 사용처에서 외부 스킬 4개가 첫 사용 시 올바른 위치에 생기는지 확인한다. 재실행 시 빠진 스킬만 복구하고 기존 편집이 유지되어야 한다.
+5. 플러그인 개발 원본과 사용처에서 첫 사용 시 `.agents/skills/`에 외부 스킬 4개가 생기고 Git에서 제외되는지 검사한다. 재실행은 누락 항목만 복구하고 기존 편집과 기록은 보존해야 한다. 설치 캐시에는 작업 기록과 외부 스킬을 포함하지 않는다.

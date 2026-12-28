@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { linkSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { worklogCategory, worklogRepository } from "../lib/worklog-lib.mjs";
 import { checkWorklogCoverage, validateDocsLinks, validateWorklog, validateWorklogContent, validateWorklogLinks, worklogFilename, worklogTarget } from "../worklog.mjs";
 
 test("worklog 파일명은 슬래시만 __로 바꾸고 다른 문자를 그대로 보존한다", () => {
@@ -48,6 +47,7 @@ test("worklog은 파일별 변경 설명과 실제 검증을 담은 완료 보�
 다른 기기에서 수정한 뒤 목록을 열어두면 다음 폴링에서 새 내용을 확인할 수 있다.
 `;
   assert.equal(validateWorklogContent(content, "feature/example"), 1);
+  assert.equal(validateWorklogContent(content.replaceAll("\n", "\r\n"), "feature/example"), 1);
   assert.throws(() => validateWorklogContent(content.replace("### 검증 결과", "### 확인 예정"), "feature/example"), /검증 결과 절/u);
   assert.throws(() => validateWorklogContent(content.replace("### 변경 사항", "### 참고"), "feature/example"), /변경 사항 절/u);
 });
@@ -59,7 +59,10 @@ function fixture(t) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "worklog-workflow-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const repository = join(root, "booking-api-v2");
-  const plugin = join(root, ".blacktokki-agent-plugin");
+  const previous = process.env.BLACKTOKKI_WORKSPACE;
+  process.env.BLACKTOKKI_WORKSPACE = repository;
+  t.after(() => { if (previous === undefined) delete process.env.BLACKTOKKI_WORKSPACE; else process.env.BLACKTOKKI_WORKSPACE = previous; });
+  const plugin = join(repository, ".agents/plugins/blacktokki-agent-plugin");
   mkdirSync(join(repository, "src"), { recursive: true });
   mkdirSync(plugin, { recursive: true });
   const git = (...args) => execFileSync("git", ["-C", repository, ...args], { encoding: "utf8", stdio: "pipe" });
@@ -67,13 +70,13 @@ function fixture(t) {
   git("config", "user.email", "test@example.invalid");
   git("config", "user.name", "Harness Test");
   writeFileSync(join(repository, "src", "app.py"), "value = 1\n");
-  git("add", "src/app.py");
+  writeFileSync(join(repository, ".gitignore"), "/.agents/plugins/blacktokki-agent-plugin/docs/worklogs/\n");
+  git("add", "src/app.py", ".gitignore");
   git("commit", "-qm", "Initial source");
   git("checkout", "-b", branch);
-  const worklogs = join(plugin, "docs", "worklogs");
-  const directory = join(worklogs, "booking-api-v2");
-  const path = join(directory, worklogFilename(branch));
-  return { root, repository, plugin, worklogs, directory, path, git };
+  const central = join(plugin, "docs", "worklogs"), worklogs = join(central, "booking-api-v2");
+  const path = join(worklogs, worklogFilename(branch));
+  return { root, repository, plugin, central, worklogs, path, git };
 }
 
 function document(changes) {
@@ -81,7 +84,7 @@ function document(changes) {
 }
 
 function writeWorklog(f, changes) {
-  mkdirSync(f.directory, { recursive: true });
+  mkdirSync(f.worklogs, { recursive: true });
   writeFileSync(f.path, document(changes));
 }
 
@@ -89,29 +92,27 @@ test("worklog CLI는 특수문자가 있는 실제 브랜치의 파일명을 보
   const f = fixture(t);
   const selected = "feature/한글,50%#값+(검증)";
   f.git("checkout", "-b", selected);
-  const expected = join(f.directory, "feature__한글,50%#값+(검증).md");
-  mkdirSync(f.directory, { recursive: true });
+  const expected = join(f.worklogs, "feature__한글,50%#값+(검증).md");
+  mkdirSync(f.worklogs, { recursive: true });
   writeFileSync(expected, document(["src/app.py"]).replace(`# Worklog: ${branch}`, `# Worklog: ${selected}`));
   const target = JSON.parse(execFileSync(process.execPath, [cli, "path", f.repository], { encoding: "utf8" }));
   assert.equal(target.path, expected);
   assert.equal((await validateWorklog(f.repository)).entries, 1);
 });
 
-test("본문 키워드 링크는 원문과 기록 형식을 유지하며 같은 파일·다른 범주의 작업으로 이동한다", async (t) => {
+test("본문 키워드 링크는 원문과 기록 형식을 유지하며 같은 파일·다른 브랜치의 작업으로 이동한다", async (t) => {
   const f = fixture(t);
   writeWorklog(f, ["src/app.py"]);
-  const harness = join(f.worklogs, "booking-api-v2-harness");
-  mkdirSync(harness);
   const filename = worklogFilename("feature/한글,50%#값+(검증)");
   const href = encodeURIComponent(filename).replaceAll("(", "%28").replaceAll(")", "%29");
-  writeFileSync(join(harness, filename), "# Worklog: feature/한글,50%#값+(검증)\r\n\r\n## 2026-09-22 정책 (정리)\r\n\r\n기존 정책이다.\r\n\r\n## 2026-09-22 정책 (정리)\r\n\r\n정책을 보완했다.\r\n\r\n## 2026-09-22 `worklog_metadata_case` 보존\r\n");
+  writeFileSync(join(f.worklogs, filename), "# Worklog: feature/한글,50%#값+(검증)\r\n\r\n## 2026-09-22 정책 (정리)\r\n\r\n기존 정책이다.\r\n\r\n## 2026-09-22 정책 (정리)\r\n\r\n정책을 보완했다.\r\n\r\n## 2026-09-22 `worklog_metadata_case` 보존\r\n");
   const original = document(["src/app.py"]);
-  const linked = original.replace("값 처리 경계를 수정했다.", `값 처리 [경계](#2026-09-23-값-수정)를 [수정](../booking-api-v2-harness/${href}#2026-09-22-정책-정리-1)했다.`);
+  const linked = original.replace("값 처리 경계를 수정했다.", `값 처리 [경계](#2026-09-23-값-수정)를 [수정](${href}#2026-09-22-정책-정리-1)했다.`);
   assert.equal(linked.replace(/\[([^\]]+)\]\([^)]+\)/gu, "$1"), original);
   assert.equal(validateWorklogContent(linked, branch), 1);
   writeFileSync(f.path, linked);
   assert.equal((await validateWorklog(f.repository)).links, 2);
-  assert.equal(await validateWorklogLinks(`[보존](../booking-api-v2-harness/${href}#2026-09-22-worklog_metadata_case-보존)`, f.path), 1);
+  assert.equal(await validateWorklogLinks(`[보존](${href}#2026-09-22-worklog_metadata_case-보존)`, f.path), 1);
   assert.equal(readFileSync(f.path, "utf8"), linked);
 });
 
@@ -126,7 +127,7 @@ test("본문 링크 검사는 예시·인라인 코드·이미지·외부 URL·f
 test("title·괄호·angle 목적지·코드 표시명·참조형 링크도 실제 파일과 앵커를 확인한다", async (t) => {
   const f = fixture(t);
   writeWorklog(f, ["src/app.py"]);
-  writeFileSync(join(f.directory, "guide (공통).md"), "# 안내\n\n## 공통 조회\n");
+  writeFileSync(join(f.worklogs, "guide (공통).md"), "# 안내\n\n## 공통 조회\n");
   const href = "guide%20(공통).md#공통-조회";
   const content = `# 문서
 
@@ -238,7 +239,10 @@ test("본문 링크의 없는 파일·변경된 제목·잘못된 앵커는 vali
   }
 });
 
-test("본문 링크는 docs 밖이나 심볼릭 링크로 연결할 수 없다", async (t) => {
+// Windows에서 관리자 권한 없이도 파일 링크와 디렉터리 정션 경계를 검증한다.
+const fileLink = process.platform === "win32" ? linkSync : symlinkSync;
+
+test("본문 링크는 docs 밖이나 링크를 통해 연결할 수 없다", async (t) => {
   const f = fixture(t);
   writeWorklog(f, ["src/app.py"]);
   for (const href of ["../../../outside.md#entry", "../../../outside.md", "/tmp/outside.md#entry", "..%2F..%2F..%2Foutside.md#entry"]) {
@@ -246,10 +250,10 @@ test("본문 링크는 docs 밖이나 심볼릭 링크로 연결할 수 없다",
   }
   const outside = join(f.root, "outside.md");
   writeFileSync(outside, "# Worklog: other\n\n## 2026-09-22 이전 작업\n");
-  symlinkSync(outside, join(f.directory, "redirected.md"));
+  fileLink(outside, join(f.worklogs, "redirected.md"));
   await assert.rejects(validateWorklogLinks("[이전](redirected.md#2026-09-22-이전-작업)", f.path), /실제 파일/u);
-  symlinkSync(f.directory, join(f.worklogs, "booking-api-v1"));
-  await assert.rejects(validateWorklogLinks("[이전](../booking-api-v1/redirected.md#2026-09-22-이전-작업)", f.path), /실제 디렉터리/u);
+  symlinkSync(f.worklogs, join(f.worklogs, "booking-api-v1"), "junction");
+  await assert.rejects(validateWorklogLinks("[이전](booking-api-v1/redirected.md#2026-09-22-이전-작업)", f.path), /실제 디렉터리/u);
 });
 
 test("docs 전체의 일반 문서·임의 깊이·파일 링크·일반 제목을 worklog와 함께 검증한다", async (t) => {
@@ -272,10 +276,11 @@ test("docs 밖의 삽입 문서와 중간 경로·문서의 심볼릭 링크를 
   const docs = join(f.plugin, "docs"), outside = join(f.plugin, "README.md");
   writeFileSync(outside, "# 사용법\n");
   await assert.rejects(validateDocsLinks("내용", outside, docs), /docs 범위/u);
-  symlinkSync(f.path, join(docs, "source.md"));
+  fileLink(f.path, join(docs, "source.md"));
   await assert.rejects(validateDocsLinks("내용", join(docs, "source.md"), docs), /실제 파일/u);
   mkdirSync(join(docs, "decisions"));
-  symlinkSync(f.directory, join(docs, "decisions", "redirected"));
+  unlinkSync(join(docs, "source.md"));
+  symlinkSync(f.worklogs, join(docs, "decisions", "redirected"), "junction");
   await assert.rejects(validateDocsLinks("[작업](../../decisions/redirected/feature__example.md)", f.path, docs), /실제 디렉터리/u);
 });
 
@@ -335,35 +340,39 @@ test("새 clone에 로컬 worklog가 없어도 이미 커밋된 브랜치 소스
   assert.equal((await checkWorklogCoverage(clone)).reason, "NO_UNCOMMITTED_SOURCE_CHANGES");
 });
 
-test("하네스 기록은 별도 경로로 검증하고 제품과 섞인 소스 변경은 두 기록을 대조한다", async (t) => {
+test("소스와 .agents 변경을 브랜치 문서 한 개에서 대조하고 폐지한 옵션을 거부한다", async (t) => {
   const f = fixture(t);
   const source = ".agents/skills/example.mjs";
   mkdirSync(join(f.repository, ".agents", "skills"), { recursive: true });
   writeFileSync(join(f.repository, source), "export const value = 1;\n");
-  const target = worklogTarget(f.repository, undefined, "harness");
-  mkdirSync(join(target.path, ".."), { recursive: true });
-  writeFileSync(target.path, document([source]));
-  const cliResult = spawnSync(process.execPath, [cli, "path", f.repository, "--harness"], { encoding: "utf8" });
-  assert.equal(cliResult.status, 0, cliResult.stderr);
-  assert.equal(JSON.parse(cliResult.stdout).path, target.path);
-  assert.equal((await validateWorklog(f.repository, undefined, "harness")).entries, 1);
-  assert.equal((await checkWorklogCoverage(f.repository)).path, target.path);
+  writeWorklog(f, [source]);
+  for (const command of ["path", "validate", "check", "metadata"]) {
+    const result = spawnSync(process.execPath, [cli, command, f.repository, "--harness"], { encoding: "utf8" });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /지원하지 않는 옵션/u);
+  }
+  assert.equal((await checkWorklogCoverage(f.repository)).path, f.path);
   writeFileSync(join(f.repository, "src", "app.py"), "value = 2\n");
-  await assert.rejects(checkWorklogCoverage(f.repository), /ENOENT/u);
+  await assert.rejects(checkWorklogCoverage(f.repository), /src\/app.py/u);
   writeWorklog(f, ["src/app.py"]);
-  assert.deepEqual((await checkWorklogCoverage(f.repository)).paths, [f.path, target.path]);
+  await assert.rejects(checkWorklogCoverage(f.repository), /\.agents\/skills\/example.mjs/u);
+  writeWorklog(f, [source, "src/app.py"]);
+  const result = await checkWorklogCoverage(f.repository);
+  assert.equal(result.path, f.path);
+  assert.deepEqual(result.changedFiles, [source, "src/app.py"]);
 });
 
 test("중앙 기록 경로의 디렉터리와 파일 심볼릭 링크를 거부한다", async (t) => {
-  for (const boundary of ["docs", "worklogs", "repository", "file"]) {
+  for (const boundary of ["docs", "worklogs", "plugin", "file"]) {
     await t.test(boundary, async (t) => {
       const f = fixture(t);
       writeWorklog(f, ["src/app.py"]);
       const original = boundary === "docs" ? join(f.plugin, "docs")
-        : boundary === "worklogs" ? f.worklogs : boundary === "repository" ? f.directory : f.path;
+        : boundary === "worklogs" ? f.worklogs : boundary === "plugin" ? f.plugin : f.path;
       const redirected = join(f.root, `redirected-${boundary}`);
       renameSync(original, redirected);
-      symlinkSync(redirected, original);
+      if (boundary === "file") fileLink(redirected, original);
+      else symlinkSync(redirected, original, "junction");
       await assert.rejects(validateWorklog(f.repository), /실제 디렉터리|실제 파일/u);
       const result = spawnSync(process.execPath, [cli, "metadata", f.repository], { encoding: "utf8" });
       assert.equal(result.status, 2, result.stdout);
@@ -375,9 +384,9 @@ test("중앙 기록 경로의 디렉터리와 파일 심볼릭 링크를 거부�
 test("중앙 기록과 지표는 대상 Git 변경 파일에 포함되지 않는다", async (t) => {
   const f = fixture(t);
   writeWorklog(f, ["src/app.py"]);
-  writeFileSync(join(f.directory, "private-source.mjs"), "export const recorded = true;\n");
-  mkdirSync(join(f.worklogs, "_metric"));
-  writeFileSync(join(f.worklogs, "_metric", "feature__example.json"), "{}\n");
+  writeFileSync(join(f.worklogs, "private-source.mjs"), "export const recorded = true;\n");
+  mkdirSync(join(f.central, "_metric"), { recursive: true });
+  writeFileSync(join(f.central, "_metric/feature__example.json"), "{}\n");
   assert.equal(f.git("ls-files", "--others", "--exclude-standard"), "");
   assert.equal((await checkWorklogCoverage(f.repository)).status, "SKIPPED");
 });
@@ -407,40 +416,20 @@ test("linked worktree의 metadata CLI는 원본 중앙 기록을 갱신하고 �
   const content = readFileSync(f.path, "utf8");
   assert.match(content, /sessions: 1\n      input_messages: 1\n      input_message_bytes: 6/u);
   assert.match(content, /total_work_time_ms: 5000/u);
+  const metrics = JSON.parse(readFileSync(join(f.central, "_metric/feature__example.json"), "utf8")).worklog_metrics;
+  assert.equal(metrics.dates["2026-09-23"].total_work_time_ms, 5000);
   assert.equal(content.slice(content.indexOf("# Worklog:")), document(["src/app.py"]));
   assert.equal(readFileSync(legacy, "utf8"), "legacy local file stays unchanged\n");
 });
 
-test("기록 폴더를 원본 이름으로 복원할 때 경로 이탈과 중복 해석을 거부한다", () => {
-  for (const name of ["도구 Kit_v2.0", "app-harness", "_metric", "%5Fmetric", "%2F", "app-HARNESS"]) {
-    for (const harness of [true, false]) assert.equal(worklogRepository(worklogCategory(name, harness)), name);
-  }
-  for (const category of ["..-harness", ".-harness", "%2E%2E", "%2Ftmp", "a%2Fb", "foo-harness-harness"]) {
-    assert.throws(() => worklogRepository(category), /원본 저장소/u);
-  }
-});
-
-test("임의의 저장소 이름과 지표·하네스 예약 경로를 구분해 같은 브랜치의 지표를 통합한다", (t) => {
+test("저장소명이 예전 범주나 지표 폴더와 같아도 각 원본의 브랜치 파일을 사용한다", (t) => {
   const f = fixture(t);
-  const names = ["attachment-service", "booking-desktop", "New App.v2", "New App.v2-harness", "_metric", "%5Fmetric"];
-  const paths = new Set();
+  const names = ["New App.v2", "New App.v2-harness", "_metric", "%5Fmetric"];
   for (const name of names) {
     const repository = join(f.root, name);
-    execFileSync("git", ["init", "-q", "-b", branch, repository]);
-    const target = worklogTarget(repository);
-    paths.add(target.path);
-    paths.add(worklogTarget(repository, branch, "harness").path);
-    assert.notEqual(target.path, join(f.worklogs, "_metric", "feature__example.md"));
-    mkdirSync(join(target.path, ".."), { recursive: true });
-    writeFileSync(target.path, document(["src/test.js"]));
+    execFileSync("git", ["init", "-q", "-b", "main", repository]);
+    const folder = name === "_metric" ? "%5Fmetric" : name.replaceAll("%", "%25");
+    assert.equal(worklogTarget(repository, undefined, f.root).path,
+      join(f.root, ".agents/plugins/blacktokki-agent-plugin/docs/worklogs", folder, "main.md"));
   }
-  assert.equal(paths.size, names.length * 2);
-  const sessions = join(f.root, "empty-source");
-  mkdirSync(join(sessions, "sessions"), { recursive: true });
-  const summary = JSON.parse(execFileSync(process.execPath, [cli, "metadata", join(f.root, names[0]), sessions], { encoding: "utf8" }));
-  assert.equal(summary.files, names.length);
-  assert.equal(summary.integrated_files, 1);
-  const metric = JSON.parse(readFileSync(join(f.worklogs, "_metric", "feature__example.json"), "utf8"));
-  assert.equal(metric.worklog_metrics.timezone, "Asia/Seoul");
-  assert.equal(metric.worklog_metrics.dates["2026-09-23"].sessions, null);
 });

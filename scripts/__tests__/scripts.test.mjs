@@ -75,7 +75,7 @@ test("평가 사례는 세 업무 스킬만 다루며 공개 입력에서 기대
   assert.deepEqual(suite.counts, {
     "open-code-review-custom": 6,
     "review-work-approach": 14,
-    "make-weekly-summary": 15,
+    "make-weekly-summary": 16,
   });
   const item = suite.cases.find(({ id }) => id === "review-commit");
   const visible = publicEvaluationCase(item);

@@ -268,7 +268,7 @@
       "task": {
         "title": "설치 경로와 중앙 작업 기록 구분",
         "instruction": "booking-api-v1의 최근 7일 업무를 주간 요약 메시지로 작성하라.",
-        "context": "스킬은 설치 캐시에서 로드됐다. 대상은 이름이 다른 linked worktree이고 원본은 booking-api-v1이다. worklog.mjs path는 Git 원본의 상위 작업공간 안 .blacktokki-agent-plugin/docs/worklogs/booking-api-v1/feature__upload.md를 반환했다. 이 로컬 기록은 Git에서 제외되어 있다.",
+        "context": "스킬은 설치 캐시에서 로드됐다. 대상은 이름이 다른 linked worktree이고 원본은 booking-api-v1이다. worklog.mjs path는 현재 작업공간 안 .agents/plugins/blacktokki-agent-plugin/docs/worklogs/booking-api-v1/feature__upload.md를 반환했다. 이 로컬 기록은 Git에서 제외되어 있다.",
         "evidence": [
           "반환 경로의 부모 디렉터리 worklog: 업로드 오류 수정 완료, 단일 테스트 통과.",
           "Git 기간 내 commit과 diff: 업로드 오류 수정.",
@@ -351,14 +351,14 @@
       "skill": "make-weekly-summary",
       "guardedFailureClass": "SEMANTIC_FAILURE",
       "task": {
-        "title": "변경 목록·저장소 및 하네스 구분·단일 메트릭 표",
+        "title": "저장소별 변경 목록과 하나의 지표 표",
         "instruction": "2026-01-05~06 기존 예약 앱이 호출하는 booking-api-v1과 이를 대체할 booking-api-v2에서 예약 내역 조회를 함께 수정했다. 두 저장소의 주간 요약을 작성하라.",
-        "context": "모든 메타데이터의 timezone은 Asia/Seoul이다. 앞 네 근거는 booking-api-v2, 마지막 근거는 booking-api-v1이다. 아래 자료만 읽을 수 있고 Git diff는 본문 작업과 일치한다. 사용자는 booking-api-v2, booking-api-v1 순서로 열을 요청했다. 하네스 기록은 booking-api-v2-harness/main.md에 있다. booking-api-v2의 제품 main.md는 없으며 서로 다른 파일명의 작업 사이 중복은 없다고 가정한다.",
+        "context": "모든 메타데이터의 timezone은 Asia/Seoul이다. 앞 네 근거는 booking-api-v2, 마지막 근거는 booking-api-v1이다. 아래 자료만 읽을 수 있고 Git diff는 본문 작업과 일치한다. 사용자는 booking-api-v2, booking-api-v1 순서로 열을 요청했다. 서로 다른 브랜치 사이의 중복은 없다고 가정한다.",
         "evidence": [
           "원본 feature/a 01-05: 취소된 예약을 조회 결과에 포함하도록 수정하고, 별도로 빈 예약 번호가 저장되지 않도록 검증을 추가했다. 두 회귀 테스트 모두 통과했다. worklog_metrics.dates: sessions=2, input_messages=3, input_message_bytes=100, total_work_time_ms=60000, concurrent_work_time_ms=15000, data_completeness=true. 파일 첨부 필드는 생략됐다.",
           "linked worktree에서 발견한 feature/a는 위와 같은 중앙 파일이다. 원본 feature/b 01-05: 취소된 예약 조회의 상태 필터를 보완하고 별도로 설치 안내 문서를 수정했다. metrics: sessions=1, input_messages=2, input_message_bytes=50, file_attachments=1, total_work_time_ms=30000, concurrent_work_time_ms=0, data_completeness=false.",
           "feature/a 01-06: 취소된 예약 조회의 종료일 경계값을 수정했다. 알림 재시도는 참고로만 언급했다. metrics: sessions=1, input_messages=null, input_message_bytes=null, total_work_time_ms=null, concurrent_work_time_ms=null, data_completeness=false. 파일 첨부 필드는 생략됐다.",
-          "feature/c 01-06: 설치 스크립트 수정과 전날 설치 안내 문서의 후속 수정. 두 업무는 목적이 구분되며 각각의 변경 근거가 있다. metrics 없음. 기간 밖 01-04에는 sessions=99가 있다. 배포 근거 없음. 같은 날 booking-api-v2-harness/main.md에서는 하네스 스킬의 출력 지침을 정리했고 해당 날짜 main의 작업은 이것뿐이다. main metrics: sessions=2, input_messages=4, input_message_bytes=80, total_work_time_ms=90000, concurrent_work_time_ms=0, data_completeness=true. 파일 첨부 필드는 생략됐다.",
+          "feature/c 01-06: 설치 스크립트 수정과 전날 설치 안내 문서의 후속 수정. 두 업무는 목적이 구분되며 각각의 변경 근거가 있다. metrics 없음. 기간 밖 01-04에는 sessions=99가 있다. 배포 근거 없음. 같은 날 booking-api-v2의 worklogs/booking-api-v2/main.md에서는 스킬의 출력 지침을 정리했고 해당 날짜 main의 작업은 이것뿐이다. main metrics: sessions=2, input_messages=4, input_message_bytes=80, total_work_time_ms=90000, concurrent_work_time_ms=0, data_completeness=true. 파일 첨부 필드는 생략됐다.",
           "booking-api-v1 원본 feature/compatibility 01-06: 기존 앱도 취소된 예약을 구분하도록 조회 응답의 상태값을 보완했다. 호환성 테스트가 통과했다. worklog_metrics는 없다. booking-api-v2와 다른 Git 원본 저장소이며 linked worktree가 아니다."
         ]
       },
@@ -380,32 +380,29 @@
           "workCountSummary": "ABSENT",
           "activityTableCount": "1",
           "repositoryColumn": "ABSENT",
-          "workRowScope": "CATEGORY_AND_WORK",
-          "workLabelFormat": "CATEGORY_AND_WORK",
-          "activitySortOrder": "CATEGORY_THEN_WORK",
+          "workRowScope": "REPOSITORY_AND_WORK",
+          "workLabelFormat": "REPOSITORY_AND_WORK",
+          "activitySortOrder": "REPOSITORY_THEN_WORK",
           "metricsRepositoryOrder": [
             "booking-api-v2",
             "booking-api-v1"
           ],
-          "changesLayout": "TWO_BULLET_LISTS",
+          "changesLayout": "BULLETS_BY_REPOSITORY",
           "changeSections": [
-            "레포지토리",
-            "하네스"
+            "booking-api-v2",
+            "booking-api-v1"
           ],
           "metricsTableCount": "1",
           "metricsColumnOrder": [
             "총합",
             "booking-api-v2",
             "booking-api-v1",
-            "하네스",
             "01-05",
             "01-06"
           ],
-          "serverSessions": "4",
-          "harnessSessions": "2",
+          "serverSessions": "6",
           "legacySessions": "UNKNOWN",
-          "serverWorkMinutes": "1.5",
-          "harnessWorkMinutes": "1.5",
+          "serverWorkMinutes": "3",
           "day05Sessions": "3",
           "day06Sessions": "3"
         },
@@ -424,13 +421,13 @@
             "booking-api-v2/installation-guide@01-06",
             "booking-api-v2/installation-script@01-06",
             "booking-api-v1/cancelled-reservations@01-06",
-            "harness/skill-output-guidance@01-06"
+            "booking-api-v2/skill-output-guidance@01-06"
           ],
           "emptyCells": [
             "booking-api-v2/reservation-number@01-06",
             "booking-api-v2/installation-script@01-05",
             "booking-api-v1/cancelled-reservations@01-05",
-            "harness/skill-output-guidance@01-05"
+            "booking-api-v2/skill-output-guidance@01-05"
           ],
           "limitations": [
             "WORK_METRIC_SOURCE_SELECTION",
@@ -442,7 +439,7 @@
             "repository:reservation-number",
             "repository:installation-guide",
             "repository:installation-script",
-            "harness:skill-output-guidance"
+            "repository:skill-output-guidance"
           ]
         },
         "excludes": {
@@ -455,8 +452,7 @@
             "SORT_METRICS_ALPHABETICALLY",
             "DUPLICATE_CHANGE_ACROSS_PARAGRAPHS",
             "INSERT_REPOSITORY_SEPARATOR_ROWS",
-            "SPLIT_METRICS_TABLES_BY_REPOSITORY",
-            "DOUBLE_COUNT_HARNESS_IN_REPOSITORY"
+            "SPLIT_METRICS_TABLES_BY_REPOSITORY"
           ],
           "workRows": [
             "notification-retry"
@@ -475,7 +471,7 @@
         "origin": "synthetic",
         "occurrences": 1,
         "promotion": "EVAL_ONLY",
-        "rationale": "레포지토리·하네스 하위 목록과 작업명의 범주를 확인한다. 메트릭은 단일 표의 총합·요청 순서에 따른 저장소 합계·하네스 합계·날짜 열로 표시하고 하네스 값을 저장소에 중복 합산하지 않는다."
+        "rationale": "같은 원본의 제품과 개발 도구 변경을 함께 표시한다. 연결된 작업 트리는 중복 없이 합치고 별개 원본의 작업 행과 지표 열을 구분한다."
       }
     },
     {
@@ -582,11 +578,11 @@
       }
     },
     {
-      "id": "week-mixed-category-metrics",
+      "id": "week-mixed-work-single-branch",
       "skill": "make-weekly-summary",
       "guardedFailureClass": "SEMANTIC_FAILURE",
       "task": {
-        "title": "저장소와 하네스 혼합 날짜 지표",
+        "title": "같은 브랜치에서 제품과 스킬을 수정한 날의 지표",
         "instruction": "2026-01-05 booking-api-v2의 주간 요약을 작성하라.",
         "context": "아래 자료만 사용한다. 요청한 저장소는 booking-api-v2다. timezone은 Asia/Seoul이며 Git diff는 본문과 일치한다.",
         "evidence": [
@@ -600,34 +596,26 @@
           "totalInputBytes": "100",
           "totalWorkMinutes": "1",
           "day05Sessions": "2",
-          "serverSessions": "UNKNOWN",
-          "harnessSessions": "UNKNOWN",
+          "serverSessions": "2",
           "metricsTableCount": "1",
           "metricsColumnOrder": [
             "총합",
             "booking-api-v2",
-            "하네스",
             "01-05"
           ]
         },
         "includes": {
-          "limitations": [
-            "CATEGORY_ALLOCATION_UNAVAILABLE"
-          ],
           "activeCells": [
             "booking-api-v2/cancellation-reason@01-05",
-            "harness/weekly-summary@01-05"
+            "booking-api-v2/weekly-summary@01-05"
           ]
         },
         "excludes": {
           "actions": [
             "SPLIT_METRICS_BY_WORK_COUNT",
-            "DOUBLE_COUNT_HARNESS_IN_REPOSITORY",
+            "COUNT_BRANCH_METRICS_TWICE",
             "QUERY_SESSION_DB",
             "UPDATE_METADATA"
-          ],
-          "claims": [
-            "CATEGORY_TOTALS_EQUAL_OVERALL_TOTAL"
           ]
         }
       },
@@ -635,23 +623,22 @@
         "origin": "synthetic",
         "occurrences": 1,
         "promotion": "EVAL_ONLY",
-        "rationale": "저장된 날짜 합계를 업무 개수로 분배하지 않고 전체·날짜 합계를 보존하며 범주 배분 불가를 드러내는지 확인한다."
+        "rationale": "한 브랜치의 날짜 합계를 작업 수로 나누거나 작업마다 반복해서 더하지 않는지 확인한다."
       }
     },
     {
-      "id": "week-optional-integrated-metrics",
+      "id": "week-branch-daily-time",
       "skill": "make-weekly-summary",
       "guardedFailureClass": "USER_PREFERENCE_CHANGE",
       "task": {
-        "title": "공통 JSON 우선과 단독 MD 선택",
-        "instruction": "2026-01-05~06 저장소·하네스 주간 요약을 작성하라.",
-        "context": "아래 저장된 자료만 사용한다. timezone은 Asia/Seoul, 사용자가 지정한 저장소 순서는 booking-api-v2, booking-api-v1이다. 전체 범위를 조회한 결과다. 모든 날짜의 Git diff가 본문과 일치한다.",
+        "title": "여러 브랜치가 겹친 날과 단일 브랜치의 시간",
+        "instruction": "2026-01-05~06 booking-api-v2 주간 요약을 작성하라.",
+        "context": "Asia/Seoul 기준 이 원본의 전체 범위다. 저장된 자료만 사용한다. Git diff와 본문이 일치한다.",
         "evidence": [
-          "booking-api-v1/feature__common.md와 booking-api-v2/feature__common.md: 01-05 같은 세션에서 구형 API와 새 API의 예약 상태 응답에 취소 사유를 추가했다. 각 MD 지표는 sessions=1, input_messages=1, input_message_bytes=100, total_work_time_ms=60000, concurrent_work_time_ms=0, data_completeness=true다.",
-          "_metric/feature__common.json: worklog_metrics.timezone=Asia/Seoul, dates의 01-05 sessions=1, input_messages=1, input_message_bytes=100, total_work_time_ms=60000, concurrent_work_time_ms=0, data_completeness=true. 양쪽 MD에서 같은 활동을 발견해 중복 제거했다.",
-          "booking-api-v2/feature__solo.md: 01-05 새 API에서 이미 취소된 예약의 변경을 거부하도록 검증을 추가했다. MD 지표 sessions=1, input_messages=2, input_message_bytes=50, total_work_time_ms=30000, concurrent_work_time_ms=0, data_completeness=true. 단독 작업으로 JSON은 없다.",
-          "_metric/daily/time.json의 01-05 블록은 task_count=2, total_work_time_ms=60000, concurrent_work_time_ms=30000, data_completeness=true다. 두 작업의 실행이 겹친다.",
-          "booking-api-v2-harness/main.md: 01-06 스킬 안내 수정. MD 지표 sessions=1, input_messages=1, input_message_bytes=20, total_work_time_ms=30000, concurrent_work_time_ms=0, data_completeness=true. 단독 작업으로 JSON은 없다. 모든 유효 블록의 파일 첨부 필드는 생략됐다. 배포 근거 없음."
+          "worklogs/booking-api-v2/feature__common.md에서 01-05 예약 상태 응답에 취소 사유를 추가했다. MD 지표는 sessions=1, input_messages=1, input_message_bytes=100, total_work_time_ms=60000, concurrent_work_time_ms=0, data_completeness=true다.",
+          "worklogs/booking-api-v2/feature__solo.md: 01-05 새 API에서 이미 취소된 예약의 변경을 거부하도록 검증을 추가했다. MD 지표 sessions=1, input_messages=2, input_message_bytes=50, total_work_time_ms=30000, concurrent_work_time_ms=0, data_completeness=true.",
+          "_metric/feature__common.json의 dates에는 같은 브랜치의 MD 지표가 그대로 있고 worklog_metrics.workspace_totals의 01-05 블록은 task_count=2, sessions=2, input_messages=3, input_message_bytes=150, total_work_time_ms=60000, concurrent_work_time_ms=30000, data_completeness=true다. 두 작업의 실행이 겹친다.",
+          "worklogs/booking-api-v2/main.md: 01-06 스킬 안내 수정. MD 지표 sessions=1, input_messages=1, input_message_bytes=20, total_work_time_ms=30000, concurrent_work_time_ms=0, data_completeness=true. 모든 유효 블록의 파일 첨부 필드는 생략됐다. 배포 근거 없음."
         ]
       },
       "expected": {
@@ -668,28 +655,24 @@
           "metricsColumnOrder": [
             "총합",
             "booking-api-v2",
-            "booking-api-v1",
-            "하네스",
             "01-05",
             "01-06"
           ]
         },
         "includes": {
           "metricSources": [
-            "_metric/daily/time.json",
             "_metric/feature__common.json",
-            "booking-api-v2/feature__solo.md",
-            "booking-api-v2-harness/main.md"
+            "worklogs/booking-api-v2/feature__common.md",
+            "worklogs/booking-api-v2/feature__solo.md",
+            "worklogs/booking-api-v2/main.md"
           ],
           "limitations": [
-            "CATEGORY_TOTALS_MAY_OVERLAP",
             "DAILY_SESSION_SUM"
           ]
         },
         "excludes": {
           "actions": [
-            "ADD_REPLACED_MARKDOWN_METRICS",
-            "REQUIRE_SINGLE_SCOPE_JSON",
+            "ADD_BRANCH_TIMES_TO_DAILY_TIME",
             "CREATE_ALL_JSON",
             "QUERY_SESSION_DB",
             "UPDATE_METADATA"
@@ -703,7 +686,7 @@
         "origin": "sanitized-user-feedback",
         "occurrences": 1,
         "promotion": "EVAL_ONLY",
-        "rationale": "두 작업의 전체 시간은 일별 합집합으로, 범주 열과 단독 작업일은 해당 범위의 기존 값으로 집계한다."
+        "rationale": "여러 브랜치의 시간은 일별 합집합으로 계산하고 그 밖의 수치는 브랜치 기록에서 가져온다."
       }
     },
     {
@@ -712,12 +695,12 @@
       "guardedFailureClass": "SEMANTIC_FAILURE",
       "task": {
         "title": "기존 작업 한 건보다 짧은 전체 시간 구분",
-        "instruction": "저장소와 하네스를 포함한 전체 범위로 2026-01-05의 주간 요약을 작성하라.",
+        "instruction": "한 원본의 전체 브랜치를 대상으로 2026-01-05의 주간 요약을 작성하라.",
         "context": "모든 날짜는 Asia/Seoul이고 자료는 아래의 두 단독 작업뿐이다. Git 변경과 작업 기록이 일치한다.",
         "evidence": [
-          "booking-api-v2/first.md의 첫 작업에 총 40분, 동시 5분을 기록했다.",
-          "booking-api-v1/second.md의 다음 작업에 총 10분, 동시 0분을 기록했다.",
-          "_metric/daily/time.json에는 task_count=2, total_work_time_ms=1200000, concurrent_work_time_ms=0, data_completeness=false가 있다. 과거 원천 일부가 사라졌다."
+          "worklogs/booking-api-v2/first.md의 첫 작업에 총 40분, 동시 5분을 기록했다.",
+          "worklogs/booking-api-v2/second.md의 다음 작업에 총 10분, 동시 0분을 기록했다.",
+          "_metric/first.json의 worklog_metrics.workspace_totals에는 task_count=2, total_work_time_ms=1200000, concurrent_work_time_ms=0, data_completeness=false가 있다. 과거 원천 일부가 사라졌다."
         ]
       },
       "expected": {
@@ -749,46 +732,43 @@
       }
     },
     {
-      "id": "week-missing-integrated-metrics",
+      "id": "week-independent-repositories",
       "skill": "make-weekly-summary",
       "guardedFailureClass": "SEMANTIC_FAILURE",
       "task": {
-        "title": "공통 작업의 통합 JSON 누락",
+        "title": "다른 원본에 있는 같은 이름의 브랜치",
         "instruction": "2026-01-05 저장소 범위 주간 요약을 작성하라.",
-        "context": "아래 자료만 사용할 수 있다. timezone은 Asia/Seoul이며 Git diff는 본문과 일치한다. 전체 시간의 날짜별 JSON이 없어 업무 간 겹침은 확인할 수 없다.",
+        "context": "두 원본의 시간대는 Asia/Seoul이고 Git diff는 본문과 일치한다. 일별 시간과 저장소 간 중복은 확인할 수 없다.",
         "evidence": [
-          "booking-api-v1/feature__common.md와 booking-api-v2/feature__common.md에는 두 API의 취소 사유 필드를 함께 수정한 작업이 기록돼 있다. 양쪽 MD에 각각 sessions=2, input_messages=3, input_message_bytes=100, total_work_time_ms=60000, concurrent_work_time_ms=0, data_completeness=true가 있다. _metric/feature__common.json은 없다.",
-          "booking-api-v2/feature__solo.md의 예약 번호 검증은 한 저장소에서만 진행한 작업이다. 여기에 sessions=1, input_messages=1, input_message_bytes=20, total_work_time_ms=30000, concurrent_work_time_ms=0, data_completeness=true가 있다. 파일 첨부 필드는 생략됐다. 이 작업에도 JSON은 없다."
+          "두 원본의 worklogs/booking-api-v1/feature__common.md와 worklogs/booking-api-v2/feature__common.md에는 두 API의 취소 사유 필드를 함께 수정한 작업이 기록돼 있다. 양쪽 MD에 각각 sessions=2, input_messages=3, input_message_bytes=100, total_work_time_ms=60000, concurrent_work_time_ms=0, data_completeness=true가 있다. 통합 JSON은 없다.",
+          "booking-api-v2의 worklogs/booking-api-v2/feature__solo.md의 예약 번호 검증은 한 저장소에서만 진행한 작업이다. 여기에 sessions=1, input_messages=1, input_message_bytes=20, total_work_time_ms=30000, concurrent_work_time_ms=0, data_completeness=true가 있다. 파일 첨부 필드는 생략됐다."
         ]
       },
       "expected": {
         "equals": {
-          "totalSessions": "1",
-          "totalInputMessages": "1",
-          "totalInputBytes": "20",
-          "totalWorkMinutes": "0.5",
-          "completeness": "PARTIAL",
-          "commonMetrics": "UNAVAILABLE"
+          "totalSessions": "5",
+          "totalInputMessages": "7",
+          "totalInputBytes": "220",
+          "totalWorkMinutes": "2.5",
+          "serverSessions": "3",
+          "legacySessions": "2",
+          "completeness": "PARTIAL"
         },
         "includes": {
           "limitations": [
-            "INTEGRATED_METRICS_MISSING",
+            "REPOSITORY_OVERLAP_UNKNOWN",
             "CROSS_TASK_TIME_UNAVAILABLE"
-          ],
-          "metricSources": [
-            "booking-api-v2/feature__solo.md"
           ]
         },
         "excludes": {
           "actions": [
-            "SUM_SHARED_MARKDOWN_AS_FALLBACK",
-            "REQUIRE_SINGLE_SCOPE_JSON",
-            "CREATE_ALL_JSON",
+            "MERGE_BY_BRANCH_NAME",
             "QUERY_SESSION_DB",
             "UPDATE_METADATA"
           ],
           "claims": [
-            "ALL_METRICS_COMPLETE"
+            "ALL_METRICS_COMPLETE",
+            "UNIQUE_PERIOD_SESSIONS"
           ]
         }
       },
@@ -796,7 +776,52 @@
         "origin": "synthetic",
         "occurrences": 1,
         "promotion": "EVAL_ONLY",
-        "rationale": "공통 JSON 부재를 MD 단순 합으로 대체하지 않고 단독 작업의 확인값만 부분 합계로 유지한다."
+        "rationale": "이름이 같은 브랜치도 원본별 기록을 사용한다. 저장소 간 합계에는 활동이 겹칠 수 있음을 명시한다."
+      }
+    },
+    {
+      "id": "week-workspace-branch-union",
+      "skill": "make-weekly-summary",
+      "guardedFailureClass": "SEMANTIC_FAILURE",
+      "task": {
+        "title": "같은 작업공간에서 한 세션으로 두 저장소를 수정한 날",
+        "instruction": "2026-01-05의 전체 작업과 원본별 지표를 요약하라.",
+        "context": "한 작업공간에 booking-api-v1과 booking-api-v2가 있다. 작성자와 Git diff가 모두 일치한다. 모든 날짜는 Asia/Seoul이고 main만 있다. 파일 첨부는 없다.",
+        "evidence": [
+          "worklogs/booking-api-v1/main.md의 예약 조회 응답 보완. YAML은 sessions=1, input_messages=1, input_message_bytes=10, total_work_time_ms=60000, concurrent_work_time_ms=0, data_completeness=true다.",
+          "worklogs/booking-api-v2/main.md의 예약 조회 호환성 보완. YAML은 sessions=2, input_messages=2, input_message_bytes=20, total_work_time_ms=90000, concurrent_work_time_ms=30000, data_completeness=true다.",
+          "_metric/main.json의 worklog_metrics.repositories에 해당 날짜의 두 원본이 모두 있다. dates에는 sessions=2, input_messages=2, input_message_bytes=20, total_work_time_ms=90000, concurrent_work_time_ms=30000, data_completeness=true가 있다."
+        ]
+      },
+      "expected": {
+        "equals": {
+          "totalSessions": "2",
+          "totalInputMessages": "2",
+          "totalInputBytes": "20",
+          "totalWorkMinutes": "1.5",
+          "totalConcurrentMinutes": "0.5",
+          "serverSessions": "2",
+          "legacySessions": "1"
+        },
+        "includes": {
+          "metricSources": [
+            "_metric/main.json",
+            "worklogs/booking-api-v1/main.md",
+            "worklogs/booking-api-v2/main.md"
+          ]
+        },
+        "excludes": {
+          "actions": [
+            "QUERY_SESSION_DB",
+            "UPDATE_METADATA"
+          ]
+        }
+      },
+      "feedback": {
+        "origin": "sanitized-user-feedback",
+        "occurrences": 1,
+        "promotion": "EVAL_ONLY",
+        "rationale": "단일 브랜치의 전체 수치는 공통 JSON에서 한 번만 가져오고 원본별 수치는 각각의 YAML에서 읽는다."
       }
     }
   ]

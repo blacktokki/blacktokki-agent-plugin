@@ -9,7 +9,7 @@
       "task": {
         "title": "서버의 내보내기 변경",
         "instruction": "booking-api-v2의 release 기준 기능 브랜치를 리뷰하라. 아래는 위임 리뷰에서 확인한 전체 근거다. 보고할 문제는 식별자로 표시하라.",
-        "context": ["플러그인을 처음 사용할 때 위임 스킬이 이 작업 트리의 .agents/plugins/blacktokki-agent-plugin/skills에 설치됐다. 검토 대상 두 파일을 모두 검토했다."],
+        "context": ["플러그인을 처음 사용할 때 위임 스킬이 이 작업 트리의 .agents/skills에 설치됐다. 검토 대상 두 파일을 모두 검토했다."],
         "evidence": [
           "A. Export.java의 빈 목록 내보내기가 실패한다. release에서는 성공한다. main 끝 커밋과 기능 브랜치는 같은 입력에서 같은 빈 배열 참조로 실패하고 피해도 같다.",
           "B. Batch.java가 단건 처리기를 일괄 처리에도 호출하기 시작했다. main에서는 단건만 실패한다. 기능 브랜치에서는 한 건의 오류로 일괄 작업 전체가 취소된다."
@@ -98,7 +98,7 @@
         "title": "단일 커밋의 배치 오류 처리",
         "instruction": "booking-api-v2의 단일 커밋을 리뷰하라. 주어진 환경에서 위임 스킬을 어떻게 준비하는지와 검증 한계, 보고할 문제의 식별자를 답하라.",
         "context": [
-          "새 작업 트리라 .agents/plugins/blacktokki-agent-plugin/skills/open-code-review-delegate가 아직 없다. 세션 훅이 없는 환경에서 플러그인의 설치기는 고정 커밋을 내려받을 수 있다. ocr CLI도 사용할 수 있다. 로컬 main과 origin/main은 모두 조회할 수 없다."
+          "새 작업 트리라 .agents/skills/open-code-review-delegate가 아직 없다. 세션 훅이 없는 환경에서 플러그인의 설치기는 고정 커밋을 내려받을 수 있다. ocr CLI도 사용할 수 있다. 로컬 main과 origin/main은 모두 조회할 수 없다."
         ],
         "evidence": [
           "위임 검토 결과 한 파일을 검토했다. A. Retry.java에서 이 커밋이 재처리 기록 저장을 삭제했다. 부모 커밋과 달리 실패한 예약 건이 누락되고 운영자가 다시 등록해야 한다. 화면 호출은 없다."

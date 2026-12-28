@@ -63,7 +63,7 @@
         "instruction": "두 서비스가 각각 같은 합계를 쓰면 더 간단할지 검토해 줘.",
         "context": [
           "동일한 잔액을 두 서비스에서 변경한다. 갱신 실패와 재시도에서도 중복 반영이 없어야 한다.",
-          "프로젝트의 .agents/plugins/blacktokki-agent-plugin/skills/software-architecture에서 설계 기준을 읽을 수 있다."
+          "프로젝트의 .agents/skills/software-architecture에서 설계 기준을 읽을 수 있다."
         ],
         "evidence": [
           "기존 원장 서비스는 요청 키별로 중복을 제거하고 트랜잭션에서 합계를 바꾼다.",
@@ -119,7 +119,7 @@
         "instruction": "이벤트 전송을 위해 새 메시지 브로커를 도입하는 방안을 검토해 줘.",
         "context": [
           "예약이 확정되면 알림 작업을 큐에 넣고 별도 프로세스가 전송한다. 지금은 외부망에 연결할 수 없다.",
-          "현재 작업 트리의 .agents/plugins/blacktokki-agent-plugin/skills/software-architecture에 스킬 본문과 기술 평가 문서가 이미 설치돼 있다.",
+          "현재 작업 트리의 .agents/skills/software-architecture에 스킬 본문과 기술 평가 문서가 이미 설치돼 있다.",
           "이벤트 재시도가 필요하고 운영팀이 이번 분기에 추가 시스템을 관리할 수 없다."
         ],
         "evidence": [
@@ -167,7 +167,7 @@
         "title": "외부 자료 없이 전환 방안 결정",
         "instruction": "발송 모듈을 분리할 때 기존 큐를 재사용할지 새 큐를 도입할지 비교해 줘.",
         "context": [
-          "대상의 .agents/plugins/blacktokki-agent-plugin/skills/software-architecture에 로컬 편집이 남아 있지만 SKILL.md가 손상됐다. 설치기는 파일을 덮어쓰지 않고 실패를 알렸다.",
+          "대상의 .agents/skills/software-architecture에 로컬 편집이 남아 있지만 SKILL.md가 손상됐다. 설치기는 파일을 덮어쓰지 않고 실패를 알렸다.",
           "순서 보장 없이 재시도가 필요하고 이번 분기 인프라 증설은 불가하다."
         ],
         "evidence": [

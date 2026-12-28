@@ -9,7 +9,9 @@ description: 현재 저장소에서 작업 방안을 검토하거나 구현·설
 
 ## 작업 트리 준비
 
-해당 작업 트리에서 이 플러그인을 처음 사용할 때 `node <PLUGIN_ROOT>/scripts/ensure-skills.mjs REPOSITORY`를 실행한다. `<PLUGIN_ROOT>`는 이 파일의 실제 디렉터리에서 두 단계 위, `REPOSITORY`는 대상 Git 작업 트리다. 이번 세션에서 이미 준비한 작업 트리는 생략한다. 결과의 `skills`에서 이름에 해당하는 `path`로 필요한 스킬만 읽는다. 실패는 해당 스킬이 필요한 단계에서만 알린다. 설치로 생긴 파일을 제품 변경으로 보고하지 않는다.
+해당 작업 트리에서 이 플러그인을 처음 사용할 때 `node <PLUGIN_ROOT>/scripts/ensure-skills.mjs REPOSITORY`를 실행한다. `<PLUGIN_ROOT>`는 이 파일의 실제 디렉터리에서 두 단계 위, `REPOSITORY`는 대상 Git 작업 트리다. 준비 명령은 `npx skills add`로 누락된 스킬만 설치한다. 공유 워크스페이스에서는 세션을 시작한 루트에서 실행하고 반환된 경로를 사용한다. 이번 세션에서 이미 준비한 작업 트리는 생략한다.
+
+결과의 `skills`에서 필요한 이름의 `path`로 `SKILL.md`를 읽는다. `installed: false`는 기존 설치를 재사용했다는 뜻이다. 스킬 목록 갱신을 기다릴 필요가 없다. 일부 설치에 실패하면 `errors`를 확인하고 해당 스킬이 필요한 단계에서만 알린다. 준비로 생긴 파일과 `.gitignore` 변경을 제품 변경으로 보고하지 않는다.
 
 ## 범위 결정
 
