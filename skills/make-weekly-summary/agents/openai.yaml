@@ -1,4 +1,4 @@
 interface:
-  display_name: "주간 요약"
+  display_name: "Blacktokki 주간 요약"
   short_description: "주간 결과·다음 작업과 날짜별 작업 잔디·지표를 헤더로 구분해 요약합니다"
   default_prompt: "$make-weekly-summary로 저장소별 브랜치 기록과 Git을 대조해 주요 변경, 작업별 진행 상황과 다음 작업을 작성하세요. 저장소별 YAML과 작업공간의 브랜치별 통합 JSON을 구분하고 같은 활동을 한 번만 세세요. 여섯 지표와 자료 상태는 총합·저장소·날짜 순으로 한 표에 표시하세요."

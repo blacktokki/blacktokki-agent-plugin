@@ -1,12 +1,12 @@
 /**
- * 작업공간에 내려받은 플러그인을 현재 프로세스에서만 활성화한다.
+ * 일반 세션에는 내장 스킬을 연결하고 전용 실행 프로세스에서 플러그인과 훅을 켠다.
  * 설치는 로컬 마켓플레이스의 시작 동기화를 이용한다. 사용자 설정을
  * 기록하는 plugin/install과 plugin add는 호출하지 않는다.
  */
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { gitEnvironment, resolveRepositoryIdentity } from "./lib/repositories.mjs";
@@ -14,6 +14,7 @@ import { ensureLocalIgnores, isWorkspaceInstall, pluginPath } from "./lib/projec
 
 const name = "blacktokki-agent-plugin";
 const catalog = ".agents/plugins/marketplace.json";
+const builtinSkills = ["review-work-approach", "open-code-review-custom", "make-weekly-summary"];
 
 function project() {
   const cwd = realpathSync(process.cwd());
@@ -40,6 +41,47 @@ function project() {
   }
   const path = plugin === root ? "./" : "./" + pluginPath;
   return { ...identity, plugin, version: manifest.version, entry: { ...entry, source: { source: "local", path } } };
+}
+
+// 일반 세션은 마켓플레이스 등록만으로 스킬을 발견하지 못한다. 원본 경로를 유지해야
+// 각 스킬의 참조 문서와 공용 스크립트도 같은 설치본에서 읽을 수 있다.
+function linkSkills(target) {
+  const directory = join(target.root, ".agents/skills");
+  const current = (path) => lstatSync(path, { throwIfNoEntry: false });
+  const parent = current(directory);
+  if (parent && (!parent.isDirectory() || realpathSync(directory) !== directory)) {
+    throw new Error(".agents/skills는 현재 작업공간의 실제 폴더여야 합니다.");
+  }
+  const missing = [];
+  for (const skill of builtinSkills) {
+    const source = join(target.plugin, "skills", skill);
+    const path = join(directory, skill);
+    const file = join(source, "SKILL.md");
+    if (!current(file)?.isFile() || realpathSync(file) !== file) throw new Error("내장 스킬 원본을 확인하세요. " + skill);
+    const entry = current(path);
+    if (!entry) missing.push({ path, source });
+    else if (!entry.isSymbolicLink() || !existsSync(path) || realpathSync(path) !== source) {
+      throw new Error("같은 이름의 기존 스킬을 보존했습니다. 설치 경로를 확인하세요. " + skill);
+    }
+  }
+  ensureLocalIgnores(target, builtinSkills);
+  if (!parent) mkdirSync(directory);
+  const created = [];
+  try {
+    for (const { path, source } of missing) {
+      if (realpathSync(directory) !== directory) throw new Error("스킬 폴더가 변경되었습니다.");
+      if (process.platform === "win32") symlinkSync(source, path, "junction");
+      else symlinkSync(relative(directory, source), path, "dir");
+      created.push({ path, source });
+      if (realpathSync(path) !== source) throw new Error("내장 스킬 연결을 확인하세요.");
+    }
+  } catch (error) {
+    for (const { path, source } of created) {
+      if (current(path)?.isSymbolicLink() && realpathSync(path) === source) unlinkSync(path);
+    }
+    throw error;
+  }
+  return builtinSkills;
 }
 
 function readCatalog(file) {
@@ -99,7 +141,7 @@ function register({ root, entry }, install) {
 // 임시 마켓플레이스에 포함하지 않는다. 원본과 이름이 겹치면 호스트가 원본을 우선한다.
 function stagePlugin({ plugin, entry }, directory, catalogName) {
   const paths = ["plugin.json", "hooks", "rules", "scripts", "docs/decisions",
-    "skills/review-work-approach", "skills/open-code-review-custom", "skills/make-weekly-summary"];
+    ...builtinSkills.map((skill) => "skills/" + skill)];
   for (const file of paths) {
     cpSync(join(plugin, file), join(directory, file), {
       recursive: true,
@@ -219,8 +261,8 @@ async function run(target, install) {
     const status = await exit;
     if (install && status !== 0) throw new Error("호스트 설치 확인 실패");
     if (report) {
-      ensureLocalIgnores(target);
-      console.log(JSON.stringify(report));
+      const linkedSkills = linkSkills(target);
+      console.log(JSON.stringify({ ...report, linkedSkills }));
     }
     process.exitCode = status;
   } catch (error) {

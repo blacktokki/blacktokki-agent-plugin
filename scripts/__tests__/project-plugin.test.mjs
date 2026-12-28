@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
+import { cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
   symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
@@ -106,7 +106,15 @@ test("저장소에만 마켓플레이스를 등록하고 매번 실행 인수로
       "-c", "marketplaces." + market + ".source_type=local", "-c", "marketplaces." + market + ".source=" + staging,
       "-c", "plugins." + id + ".enabled=true", ...(i < 2 ? ["app-server"] : [])]);
   }
-  for (const path of [join(f.root, ".agents/skills"), join(f.plugin, "plugin"),
+  const linked = JSON.parse(result.stdout).linkedSkills;
+  assert.deepEqual(linked, ["review-work-approach", "open-code-review-custom", "make-weekly-summary"]);
+  for (const skill of linked) {
+    const path = join(f.root, ".agents/skills", skill);
+    assert.ok(lstatSync(path).isSymbolicLink());
+    assert.equal(realpathSync(join(path, "SKILL.md")), join(f.plugin, "skills", skill, "SKILL.md"));
+    execFileSync("git", ["-C", f.root, "check-ignore", "--quiet", "--no-index", "--", ".agents/skills/" + skill]);
+  }
+  for (const path of [join(f.plugin, "plugin"),
     join(f.root, ".codex"), join(f.other, ".agents"), join(f.home, ".codex")]) assert.equal(existsSync(path), false, path);
 });
 
@@ -121,12 +129,33 @@ test("Git 저장소가 아닌 작업공간에 직접 설치하고 기존 작업 
   assert.equal(JSON.parse(read(f.catalog)).plugins[0].source.path, "./" + relative);
   assert.equal(existsSync(join(f.root, ".git")), false);
   assert.equal(read(log), "preserve");
+  const summary = join(f.root, ".agents/skills/make-weekly-summary");
+  assert.equal(realpathSync(summary), join(f.plugin, "skills/make-weekly-summary"));
+  rmSync(summary);
   const first = JSON.parse(result.stdout).id;
   writeFileSync(log, "another entry");
   assert.equal(JSON.parse(f.run().stdout).id, first);
+  assert.equal(realpathSync(summary), join(f.plugin, "skills/make-weekly-summary"));
   writeFileSync(join(f.plugin, "scripts/ensure-skills.mjs"), "// changed installer");
   assert.notEqual(JSON.parse(f.run().stdout).id, first);
   assert.equal(f.run([]).status, 0);
+});
+
+test("일반 세션 연결은 이름이 충돌하거나 상위 경로가 링크면 기존 파일과 설치 범위를 유지한다", (t) => {
+  const f = fixture(t);
+  const path = join(f.root, ".agents/skills");
+  const custom = join(path, "make-weekly-summary");
+  mkdirSync(custom, { recursive: true });
+  writeFileSync(join(custom, "SKILL.md"), "custom");
+  assert.notEqual(f.run().status, 0);
+  assert.equal(read(join(custom, "SKILL.md")), "custom");
+  assert.equal(existsSync(join(path, "review-work-approach")), false);
+  assert.equal(existsSync(f.catalog), false);
+  rmSync(path, { recursive: true });
+  symlinkSync(f.other, path, "junction");
+  assert.notEqual(f.run().status, 0);
+  assert.equal(existsSync(join(f.other, "review-work-approach")), false);
+  assert.equal(existsSync(f.catalog), false);
 });
 
 test("다른 플러그인과 기존 마켓플레이스는 보존하고 같은 이름의 다른 원본은 덮어쓰지 않는다", (t) => {
@@ -170,6 +199,7 @@ test("호스트가 플러그인을 활성화하지 못하면 등록 전 파일�
   f.env.FAIL = "1";
   assert.notEqual(f.run().status, 0);
   assert.equal(existsSync(f.catalog), false);
+  assert.equal(existsSync(join(f.root, ".agents/skills")), false);
   const original = '{ "name": "tools", "plugins": [] }\n';
   writeFileSync(f.catalog, original);
   assert.notEqual(f.run().status, 0);

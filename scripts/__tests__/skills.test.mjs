@@ -168,7 +168,7 @@ test("배포하는 내장 스킬은 유효한 최소 frontmatter와 UI metadata�
     const metadata = await readFile(join(skillRoot, name, "agents", "openai.yaml"), "utf8");
     assert.doesNotMatch(metadata, /dependencies:|mcp/iu);
     assert.match(metadata, /^interface:\r?\n/u, `${name}: interface`);
-    assert.match(metadata, /^  display_name: .+/mu, `${name}: display_name`);
+    assert.match(metadata, /^  display_name: "Blacktokki [가-힣].+"$/mu, `${name}: display_name`);
     assert.match(metadata, /^  short_description: .+/mu, `${name}: short_description`);
     assert.match(metadata, /^  default_prompt: .+/mu, `${name}: default_prompt`);
     assert.match(metadata, new RegExp(`\\$${name}`, "u"), `${name}: prompt invocation`);

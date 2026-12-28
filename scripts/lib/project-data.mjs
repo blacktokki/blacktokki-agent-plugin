@@ -32,7 +32,11 @@ function addRules(root, rules) {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(before);
     if (text.includes("\0")) throw new Error(".gitignore의 인코딩을 확인하세요");
     const lines = new Set(text.split(/\r?\n/u));
-    const missing = rules.filter((rule) => ![rule, rule.slice(1), rule.slice(0, -1), rule.slice(1, -1)].some((form) => lines.has(form)));
+    const missing = rules.filter((rule) => {
+      const forms = [rule, rule.slice(1)];
+      if (rule.endsWith("/")) forms.push(rule.slice(0, -1), rule.slice(1, -1));
+      return !forms.some((form) => lines.has(form));
+    });
     if (!missing.length) return;
     const newline = text.includes("\r\n") ? "\r\n" : "\n";
     const suffix = (text && !text.endsWith("\n") ? newline : "") + missing.join(newline) + newline;
@@ -56,14 +60,20 @@ function addRules(root, rules) {
 /**
  * 설치·준비할 때만 필요한 규칙을 기존 .gitignore 끝에 추가한다.
  * @param {{root:string, originalRoot:string}} identity 확인한 현재 작업 트리와 Git 원본
+ * @param {string[]} linkedSkills 저장소별 설치에서 연결하는 내장 스킬 이름
  * @returns {void}
  * @throws {Error} 이름이나 제외 파일이 안전하지 않거나 쓰기에 실패한 경우
  */
-export function ensureLocalIgnores({ root, originalRoot }) {
+export function ensureLocalIgnores({ root, originalRoot }, linkedSkills = []) {
   const rules = Object.keys(pins).map((name) => {
     if (!/^[a-z0-9-]+$/u.test(name)) throw new Error("외부 스킬 이름이 잘못됐습니다");
     return "/.agents/skills/" + name + "/";
   });
+  // 디렉터리 심볼릭 링크는 끝에 슬래시가 있는 규칙으로 제외되지 않는다.
+  for (const name of linkedSkills) {
+    if (!/^[a-z0-9-]+$/u.test(name)) throw new Error("내장 스킬 이름이 잘못됐습니다");
+    rules.push("/.agents/skills/" + name);
+  }
   addRules(root, [...rules, "/.agents/skills/.install-*/", worklogs, "/.agents/plugins/.blacktokki-run-*/"]);
   if (originalRoot !== root) addRules(originalRoot, [worklogs]);
 }
