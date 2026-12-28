@@ -1,0 +1,48 @@
+{
+  "adr-skill": {
+    "source": "skillrecordings/adr-skill",
+    "commit": "2fc2269f83b0d17b2a134ae644a8c0a08cb19e07",
+    "directory": "skills/adr-skill",
+    "sourceSha256": {
+      "scripts/bootstrap_adr.js": "693c7bf7efadf79ab5fcd440682e908460ea3ed94f768e9b176ffb3c79ab888b",
+      "scripts/new_adr.js": "ec0964e370ae1903ce0feceefca37691bc62416c851fe7d626b6a925db7a9b21",
+      "scripts/set_adr_status.js": "d83efa3c4f96fc4a5518c0873ddcf2dc13902b4f2c128ad75be5ea6f3ddd84ca"
+    }
+  },
+  "harness-diagnostics": {
+    "source": "junh0328/harness-diagnostics",
+    "commit": "fd779e1d0a83d86508075f57636d2af58f496f8c",
+    "directory": ".",
+    "sourceSha256": {
+      "scripts/adversarial-verify.sh": "8c202c5a83bb66e628124ab6c43be748e76957e3cc284ed09a303aa5846fe93c",
+      "scripts/append-self-audit-log.sh": "c42b1ab8ecd09c9c4eed050d1c7b38c2ce6007d1c423da5071d7fd19883077de",
+      "scripts/behavioral-verify.sh": "9c259a3a2521b0c1820a41569f74e183eb1c2e012052b86afa185d7e23587071",
+      "scripts/calculate-score.js": "945c3b4ffd370bc1bc68889018b9307f1649dfec5be5522d9954a23b9fda3f39",
+      "scripts/check-node-version.sh": "f847392538889427cb82e0f85ee8d408eb5d8382e9db3c6a8d094bb386d854fe",
+      "scripts/doc-lint.sh": "b049f951560bb8d026dc04f453ed1feda7065433746f06d925815b72fe12a20a",
+      "scripts/install-hooks.sh": "cf74ce6dee5e194d1337231ea138051c8f598fb8a69ea970367d0d768ccac80d",
+      "scripts/log-skill-self.sh": "e1e471359dabbab4852db0b614cec65a3591462132cee2e6c7135dca2448c223",
+      "scripts/maintenance-scan.sh": "d3beca399e2c7d109dc27d5b092dc11f93978bf30d9a0bc2e05787b77038481c",
+      "scripts/release-sync.sh": "bd5efabc021a8b38acc30444fe49fc63f5d5987cfd934c855995ce3a2766da3c",
+      "scripts/self-audit-runtime.sh": "eeee911d225a0abe79fdbdb09309a97f5b2e0208c6b152297a5fe9b8d1a4f111",
+      "scripts/self-audit-structure.sh": "0daea7fcc502c0958293f252078c7a5560d281fec22cdab3674f5423256fa679",
+      "scripts/self-audit.sh": "cef6e3b413894bb2de24c21c1bfab1261e242347743c4e3ac3acabdad91e5651",
+      "scripts/semantic-verify.sh": "6b2f0918ba38101cda4dbe18dacc3636f67c5257232d035e9d7a51ff7998b99c",
+      "scripts/sync-to-codex.sh": "3ced29c189c2c1b0d867e9dd387b5b9dbfd2ef9d37727254234821573749947c",
+      "scripts/update-self-meta.sh": "4afc655d3bdd94695e0a8f32ad0ffd4ef5faea9568020ac500da931d45e79674"
+    }
+  },
+  "open-code-review-delegate": {
+    "source": "alibaba/open-code-review",
+    "commit": "67f613e11083bd87d4382a7fecb8d349bb03d592",
+    "directory": "skills/open-code-review-delegate",
+    "includeLicense": true
+  },
+  "software-architecture": {
+    "source": "edhahn/agent-skills",
+    "commit": "ffc6fc4bf1408bc3cac522916bb58e603f39ab45",
+    "directory": "software-architecture",
+    "includeLicense": true,
+    "implicit": false
+  }
+}

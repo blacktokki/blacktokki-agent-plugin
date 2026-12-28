@@ -1,0 +1,4 @@
+interface:
+  display_name: "코드 리뷰(OCR)"
+  short_description: "서버·웹·모바일 변경을 리뷰하고 요청에 따라 사용자 영향이 큰 문제를 선별합니다."
+  default_prompt: "$open-code-review-custom 스킬로 현재 작업 트리를 리뷰해 주세요. 기본 브랜치와 비교해 새로 생기거나 악화된 문제를 보고해 주세요."

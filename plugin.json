@@ -1,0 +1,26 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "blacktokki-agent-plugin",
+  "version": "1.0.0",
+  "description": "Git 작업 트리에서 구현 방안을 비교하고 변경 코드를 리뷰하며 주간 작업 내역을 요약합니다.",
+  "author": { "name": "Blacktokki" },
+  "repository": "https://github.com/blacktokki/blacktokki-agent-plugin",
+  "extensions": {
+    "com.openai": {
+      "hooks": "./hooks/hooks.json",
+      "interface": {
+        "displayName": "Blacktokki Agent Plugin",
+        "shortDescription": "작업 방안 검토, 코드 리뷰와 주간 요약을 지원합니다.",
+        "longDescription": "현재 코드와 테스트로 구현 대안을 비교하고 기본 브랜치와 대조해 회귀를 찾습니다. 주간 요약은 작업 기록과 Git 이력을 대조해 작성합니다.",
+        "developerName": "Blacktokki",
+        "category": "Productivity",
+        "capabilities": ["Read", "Write"],
+        "defaultPrompt": [
+          "현재 구현을 재사용하는 방안과 새로 만드는 방안을 비교해 줘.",
+          "현재 브랜치의 변경을 기본 브랜치와 비교해 리뷰해 줘.",
+          "이번 주 작업 기록과 Git 이력을 대조해 주간 요약을 작성해 줘."
+        ]
+      }
+    }
+  }
+}

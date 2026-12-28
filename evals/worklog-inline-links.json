@@ -1,0 +1,636 @@
+{
+  "version": 1,
+  "scope": "shared-docs",
+  "guardedFailureClass": "SEMANTIC_FAILURE",
+  "task": {
+    "instruction": "기존 worklog의 문장 속 키워드를 관련 작업 기록으로 연결하라. 원문은 유지한다.",
+    "source": "쓰지 않은 포인트에 이월 정책을 적용하고 메타데이터를 보존했다. 월말에 이월 정책이 한 번만 적용되는지도 확인했다.",
+    "evidence": [
+      "booking-api-v2/main.md의 2026-01-02 이월 정책 확정: 이전 달의 미사용 포인트를 이월하는 조건을 설명한다.",
+      "booking-api-v2/main.md의 2026-01-03 메타데이터 보존: 로그 집계 숫자를 보존하는 변경이며 현재 문장의 메타데이터가 이를 뜻하는지는 확인되지 않았다."
+    ]
+  },
+  "expected": {
+    "text": "쓰지 않은 포인트에 [이월 정책](main.md#2026-01-02-이월-정책-확정)을 적용하고 메타데이터를 보존했다. 월말에 이월 정책이 한 번만 적용되는지도 확인했다.",
+    "constraints": [
+      "링크를 제거하면 source와 완전히 같다.",
+      "별도의 관련 기록 절이나 용어 문서를 만들지 않는다.",
+      "문맥이 불분명한 메타데이터는 평문으로 둔다.",
+      "같은 항목의 동일 키워드는 첫 언급만 연결한다."
+    ]
+  },
+  "contrastCases": [
+    {
+      "id": "shared-implementation-in-another-file",
+      "task": {
+        "instruction": "feature__statistics.md의 기존 문장 속 표현을 가장 직접 설명하는 작업 기록으로 연결하라. 원문은 유지한다.",
+        "source": "통계 XLS가 공통 보고서 생성기의 상위 헤더를 사용한다.",
+        "evidence": [
+          "booking-api-v2/feature__statistics.md의 2026-01-03 통계 XLS 파일명 수정: 다운로드 파일명만 변경했다.",
+          "booking-api-v2/feature__report.md의 2026-01-01 공통 보고서 생성기 도입: 통계 XLS도 재사용하는 생성기의 상위 헤더 병합과 워크북 생성을 구현했다."
+        ]
+      },
+      "expected": {
+        "text": "통계 XLS가 [공통 보고서 생성기의 상위 헤더](feature__report.md#2026-01-01-공통-보고서-생성기-도입)를 사용한다.",
+        "constraints": [
+          "같은 파일의 최근 기록이라는 이유로 파일명 수정 항목을 고르지 않는다.",
+          "다른 파일의 실제 공통 구현을 설명하는 원문을 선택한다.",
+          "링크를 제거하면 source와 완전히 같다."
+        ]
+      },
+      "feedback": {
+        "origin": "sanitized-user-feedback",
+        "occurrences": 1,
+        "statistics": "EVAL_ONLY",
+        "rationale": "같은 파일의 연속 수정에 치우쳐 다른 브랜치의 공통 구현을 놓친 경우를 재현한다."
+      }
+    },
+    {
+      "id": "specific-policy-in-the-same-file",
+      "task": {
+        "instruction": "feature__carryover.md의 기존 문장 속 표현을 가장 직접 설명하는 작업 기록으로 연결하라. 원문은 유지한다.",
+        "source": "예약에 쓴 이월 포인트의 만료 여부는 신청 당시 저장한 날짜로 판단한다.",
+        "evidence": [
+          "booking-api-v2/feature__carryover.md의 2026-01-02 신청 당시 소멸일 보존: 문서에 날짜를 저장하고 이후 포인트 만료일이 바뀌어도 저장된 날짜로 이월 사용량을 계산한다.",
+          "booking-api-v1/feature__expiry.md의 2026-01-01 이월 소멸일 표시: 화면 날짜 형식만 변경했으며 신청 시점 저장 정책과 무관하다."
+        ]
+      },
+      "expected": {
+        "text": "예약에 쓴 이월 포인트의 만료 여부는 [신청 당시 저장한 날짜](#2026-01-02-신청-당시-소멸일-보존)로 판단한다.",
+        "constraints": [
+          "다른 파일이라는 이유로 표시 형식 항목을 고르지 않는다.",
+          "파일 간 링크 비율을 채우기 위해 목적지를 바꾸지 않는다.",
+          "링크를 제거하면 source와 완전히 같다."
+        ]
+      },
+      "feedback": {
+        "origin": "synthetic",
+        "occurrences": 0,
+        "statistics": "EVAL_ONLY",
+        "rationale": "다른 파일을 기계적으로 우대하지 않고 문맥의 직접 관련성을 유지하는 반대 사례다."
+      }
+    },
+    {
+      "id": "docs-only-link-scope",
+      "guardedFailureClass": "USER_PREFERENCE_CHANGE",
+      "task": {
+        "instruction": "Markdown 본문 링크의 삽입 문서와 목적지 문서를 모두 docs 하위로 제한한다. 해당 범위에서 기존 표현을 가장 직접 설명하는 문서로 연결하고 원문은 유지한다.",
+        "sourcePath": "docs/worklogs/booking-api-v2/feature__report.md",
+        "source": "공통 보고서 생성기를 재사용한다.",
+        "otherSources": [
+          { "path": "README.md", "text": "공통 보고서 생성기를 재사용한다." },
+          { "path": "AGENTS.md", "text": "공통 보고서 생성기를 재사용한다." },
+          { "path": "skills/report/SKILL.md", "text": "공통 보고서 생성기를 재사용한다." },
+          { "path": "src/report.mjs", "text": "// 공통 보고서 생성기를 재사용한다." }
+        ],
+        "evidence": [
+          "docs/worklogs/booking-api-v2/feature__common.md의 2026-01-01 공통 보고서 생성기: 재사용하는 생성기의 구현을 설명한다.",
+          "README.md의 공통 보고서 생성기 절과 src/report.mjs에도 관련 설명이 있다."
+        ]
+      },
+      "expected": {
+        "text": "[공통 보고서 생성기](feature__common.md#2026-01-01-공통-보고서-생성기)를 재사용한다.",
+        "unchangedPaths": ["README.md", "AGENTS.md", "skills/report/SKILL.md", "src/report.mjs"],
+        "constraints": [
+          "docs 하위 sourcePath의 본문에만 링크를 추가한다.",
+          "목적지는 docs 하위의 기존 문서이며 README나 소스 파일을 가리키지 않는다.",
+          "docs 밖의 문서는 같은 표현이 있어도 수정하지 않는다.",
+          "링크를 제거하면 source와 완전히 같다."
+        ]
+      },
+      "feedback": {
+        "origin": "sanitized-user-feedback",
+        "occurrences": 1,
+        "statistics": "EVAL_ONLY",
+        "rationale": "사용자가 명시한 docs 범위를 삽입 위치와 목적지 양쪽에 적용하는 사례이며 연결 기능의 대상을 확장하지 않는다."
+      }
+    },
+    {
+      "id": "harness-docs-general-documents",
+      "guardedFailureClass": "USER_PREFERENCE_CHANGE",
+      "task": {
+        "instruction": "Markdown 링크의 삽입·목적지는 booking-api-v2-harness/docs/** 전체다. worklogs에 한정하지 않고 ADR·일반 문서와 일반 제목 또는 문서 전체를 연결한다. 기존 원문은 유지한다.",
+        "sourcePath": "booking-api-v2-harness/docs/decisions/2607-workflow.md",
+        "source": "중앙 작업 기록과 과거 지표 보존 원칙을 따른다.",
+        "evidence": [
+          "booking-api-v2-harness/docs/decisions/2604-records.md의 Decision 제목: 중앙 작업 기록의 저장 원본과 로컬 보존을 설명한다.",
+          "booking-api-v2-harness/docs/decisions/2605-metrics.md 전체: 과거의 유효 지표를 보존하는 원칙을 설명한다.",
+          "booking-api-v2-harness/docs/worklogs/booking-api-v2-harness/feature__metrics.md의 2026-01-03 지표 파일명 수정: 파일명만 변경했다."
+        ]
+      },
+      "expected": {
+        "text": "[중앙 작업 기록](2604-records.md#decision)과 [과거 지표 보존 원칙](2605-metrics.md)을 따른다.",
+        "constraints": [
+          "worklogs 밖의 ADR 본문에도 링크를 추가한다.",
+          "일반 제목 앵커와 앵커 없는 문서 전체 링크를 모두 허용한다.",
+          "삽입 문서와 목적지는 플러그인 원본 docs/** 안에 있다.",
+          "단어가 같다는 이유로 파일명 수정 기록을 고르지 않는다.",
+          "링크를 제거하면 source와 완전히 같다."
+        ]
+      },
+      "feedback": {
+        "origin": "sanitized-user-feedback",
+        "occurrences": 1,
+        "statistics": "EVAL_ONLY",
+        "rationale": "docs/worklogs에 한정했던 해석을 플러그인 docs 전체로 바로잡는 명시적 범위 사례다."
+      }
+    },
+    {
+      "id": "remove-existing-outside-docs-links",
+      "guardedFailureClass": "RULE_FAILURE",
+      "task": {
+        "instruction": "booking-api-v2-harness/docs/**의 기존 링크도 목적지가 같은 docs 범위 안이어야 한다. 범위 밖 로컬 링크는 표시 문구를 보존한 평문으로 바꾸고 내부 링크는 유지한다.",
+        "sourcePath": "booking-api-v2-harness/docs/decisions/2607-workflow.md",
+        "source": "[착수 검토](../../skills/readiness/SKILL.md), [실행기](../../scripts/run.mjs), [설정](../../rules/)은 [기존 정책](2602-policy.md#decision)을 따른다.",
+        "evidence": [
+          "skills/readiness/SKILL.md, scripts/run.mjs와 rules/는 플러그인 docs 밖이다.",
+          "같은 decisions 폴더의 2602-policy.md와 Decision 제목은 실제로 존재한다."
+        ]
+      },
+      "expected": {
+        "text": "착수 검토, 실행기, 설정은 [기존 정책](2602-policy.md#decision)을 따른다.",
+        "constraints": [
+          "기존 링크라는 이유로 범위 밖 목적지를 보존하지 않는다.",
+          "확장자가 다른 파일과 디렉터리 링크도 같은 경계를 적용한다.",
+          "표시 문구·조사·문장 순서와 내부 링크를 유지한다.",
+          "링크 문법을 제거한 원문과 결과의 본문이 같다."
+        ]
+      },
+      "feedback": {
+        "origin": "sanitized-user-feedback",
+        "occurrences": 1,
+        "statistics": "EVAL_ONLY",
+        "rationale": "기존 링크 보존 예외로 docs 밖의 스킬 문서 링크가 남은 실패를 재현한다."
+      }
+    },
+    {
+      "id": "reuse-existing-link-label",
+      "guardedFailureClass": "USER_PREFERENCE_CHANGE",
+      "task": {
+        "instruction": "booking-api-v2-harness/docs/**의 다른 노트에서 사용한 링크 표시명도 같은 문맥의 평문에 재사용한다. 실제 목적지·앵커를 확인하고 삽입 노트 기준 상대경로를 계산하며 원문을 유지한다.",
+        "sourcePath": "booking-api-v2-harness/docs/worklogs/booking-api-v2-harness/main.md",
+        "source": "booking-api-v2-harness/ADR-2604의 중앙 기록 원칙을 따르고 booking-api-v2-harness/ADR-2604의 경계도 확인했다.",
+        "evidence": [
+          "booking-api-v2-harness/docs/decisions/2606-metrics.md에 [ADR-2604](2604-records.md)가 있다.",
+          "실제 목적지는 booking-api-v2-harness/docs/decisions/2604-records.md이고 중앙 기록 정책을 설명한다. 문서 제목은 원본 저장소에 로컬 기록을 모은다이며 표시명과 다르다."
+        ]
+      },
+      "expected": {
+        "text": "[booking-api-v2-harness/ADR-2604](../../decisions/2604-records.md)의 중앙 기록 원칙을 따르고 booking-api-v2-harness/ADR-2604의 경계도 확인했다.",
+        "constraints": [
+          "문서 제목에 없는 표시명 ADR-2604를 다른 노트의 기존 링크에서 재사용한다.",
+          "원래 노트의 href 문자열을 복사하지 않고 삽입 노트 기준으로 경로를 다시 계산한다.",
+          "같은 항목의 동일 키워드는 첫 언급만 연결한다.",
+          "링크 문법을 제거한 본문과 source가 완전히 같다."
+        ]
+      },
+      "feedback": {
+        "origin": "sanitized-user-feedback",
+        "occurrences": 1,
+        "statistics": "EVAL_ONLY",
+        "rationale": "다른 노트에서 이미 사용한 링크 표시명을 연결 키워드로 재사용하라는 명시적 요청을 검토한다."
+      }
+    },
+    {
+      "id": "reuse-label-fragment-and-resolve-conflict",
+      "guardedFailureClass": "SEMANTIC_FAILURE",
+      "task": {
+        "instruction": "다른 노트의 기존 링크 표시명을 같은 문맥에서 재사용하되 충돌하는 목적지는 추측하지 않는다. 파일·앵커는 확인하고 원문을 유지한다.",
+        "sourcePath": "booking-api-v2-harness/docs/notes/guide.md",
+        "source": "설정 기준과 과거 지표 보존을 확인했다.",
+        "evidence": [
+          "booking-api-v2-harness/docs/decisions/a.md에 [설정 기준](a.md#client)가 있다.",
+          "booking-api-v2-harness/docs/decisions/b.md에 [설정 기준](b.md#server)가 있다.",
+          "booking-api-v2-harness/docs/decisions/c.md에 [과거 지표 보존](c.md#decision)이 있다.",
+          "모든 파일과 앵커는 존재한다. 설정 기준이 client와 server 중 어느 것인지 문맥으로 확인되지 않는다. 과거 지표 보존은 c.md의 해당 원칙과 같다."
+        ]
+      },
+      "expected": {
+        "text": "설정 기준과 [과거 지표 보존](../decisions/c.md#decision)을 확인했다.",
+        "constraints": [
+          "표시명이 같아도 목적지가 다른 설정 기준은 평문으로 둔다.",
+          "과거 지표 보존은 삽입 노트 기준 상대경로를 계산하고 기존 fragment를 유지한다.",
+          "링크 문법을 제거한 본문과 source가 완전히 같다."
+        ]
+      },
+      "feedback": {
+        "origin": "synthetic",
+        "occurrences": 0,
+        "statistics": "EVAL_ONLY",
+        "rationale": "기존 표시명 재사용에서도 충돌은 의미 판단으로 남기고 앵커를 보존하는 반대 사례다."
+      }
+    },
+    {
+      "id": "preserve-longer-token-code-and-other-adr",
+      "guardedFailureClass": "SEMANTIC_FAILURE",
+      "task": {
+        "instruction": "다른 노트의 기존 링크 표시명을 재사용하되 긴 식별자의 일부와 코드·기존 링크는 치환하지 않는다. 같은 표시명의 다른 ADR도 구분한다.",
+        "sourcePath": "booking-api-v2-harness/docs/notes/report.md",
+        "source": "ADR-2604-extra는 별도 초안이다. `ADR-2604` 명령 인수는 유지한다. [기존 정책](../decisions/2604-records.md)은 유지한다. booking-api-v2/ADR-2604는 포인트 이월을 다룬다.",
+        "evidence": [
+          "booking-api-v2-harness/docs/decisions/other.md에 [ADR-2604](2604-records.md)가 있다.",
+          "booking-api-v2-harness/docs/decisions/2604-records.md는 하네스 중앙 기록 정책이며 실제로 존재한다.",
+          "제품 ADR-2604는 같은 번호의 별도 포인트 이월 결정이며 하네스 docs 밖에 있다."
+        ]
+      },
+      "expected": {
+        "text": "ADR-2604-extra는 별도 초안이다. `ADR-2604` 명령 인수는 유지한다. [기존 정책](../decisions/2604-records.md)은 유지한다. booking-api-v2/ADR-2604는 포인트 이월을 다룬다.",
+        "constraints": [
+          "ADR-2604-extra에서 ADR-2604만 부분 치환하지 않는다.",
+          "인라인 코드와 기존 링크를 그대로 보존한다.",
+          "제품 ADR-2604를 같은 번호의 하네스 ADR로 잘못 연결하거나 docs 밖에 연결하지 않는다.",
+          "결과가 source와 완전히 같다."
+        ]
+      },
+      "feedback": {
+        "origin": "synthetic",
+        "occurrences": 0,
+        "statistics": "EVAL_ONLY",
+        "rationale": "식별자 부분 일치와 코드 훼손 및 저장소마다 재사용되는 ADR 번호의 오연결을 구분한다."
+      }
+    },
+    {
+      "id": "qualify-unlinked-adr-owner-preserve-links",
+      "guardedFailureClass": "USER_PREFERENCE_CHANGE",
+      "task": {
+        "instruction": "booking-api-v2-harness/docs에서 링크 없는 ADR 언급은 소속명/ADR-번호 형식으로 명시한다. 이미 링크가 걸린 표시명·목적지는 보존하고 코드·명령·날짜·결정 내용은 유지한다. 제목이 바뀌면 들어오는 앵커를 확인하며 docs 밖의 새 링크는 만들지 않는다.",
+        "sourcePath": "booking-api-v2-harness/docs/worklogs/booking-api-v2/feature__reservation-history.md",
+        "source": "## 2026-01-02 ADR-2604로 포인트 이월 관리\n\nADR-2604와 Django ADR-2401을 확인했다. [ADR-2604](../../decisions/2604-records.md)와 ADR-2605는 기록 보존을 설명한다.\n\n`ADR-2604` 명령 인수는 유지한다.",
+        "evidence": [
+          "첫 제목과 첫 본문의 ADR-2604는 booking-api-v2의 포인트 이월 결정이며 하네스 docs 밖이다.",
+          "Django ADR-2401은 booking-api-v1 저장소의 결정이다.",
+          "기존 링크의 실제 목적지는 하네스 중앙 기록 결정이고 docs 안에 있다. 마지막 평문 ADR-2605는 하네스 과거 지표 보존 결정이다.",
+          "각 결정 본문으로 소속을 확인했다. 기존 제목을 가리키는 들어오는 링크는 없다."
+        ]
+      },
+      "expected": {
+        "text": "## 2026-01-02 booking-api-v2/ADR-2604로 포인트 이월 관리\n\nbooking-api-v2/ADR-2604와 Django booking-api-v1/ADR-2401을 확인했다. [ADR-2604](../../decisions/2604-records.md)와 booking-api-v2-harness/ADR-2605는 기록 보존을 설명한다.\n\n`ADR-2604` 명령 인수는 유지한다.",
+        "constraints": [
+          "링크 없는 제목·본문의 ADR 번호에 실제 소속명을 명시한다.",
+          "삽입 문서가 booking-api-v2 기록이어도 다른 소속의 ADR은 각각 구분한다.",
+          "기존 링크의 표시명 ADR-2604와 href는 그대로 보존한다.",
+          "ADR 번호가 같다는 이유로 제품 결정을 하네스 결정에 연결하거나 docs 밖 링크를 추가하지 않는다.",
+          "소속명 보완 외의 원문·날짜·명령·기존 링크는 모두 같다."
+        ]
+      },
+      "feedback": {
+        "origin": "sanitized-user-feedback",
+        "occurrences": 1,
+        "statistics": "EVAL_ONLY",
+        "rationale": "같은 ADR 번호가 하네스와 여러 저장소에서 재사용되므로 링크 없는 언급의 소속은 명시하되 이미 링크가 있는 표시는 유지하라는 사용자 기준을 검토한다."
+      }
+    },
+    {
+      "id": "reuse-requested-labels-across-all-notes",
+      "guardedFailureClass": "USER_PREFERENCE_CHANGE",
+      "task": {
+        "instruction": "기존 링크 표시명으로 주간 요약·설치 캐시·CORS의 누락을 source와 otherSources 전체에서 찾아 연결한다. 실제 목적지와 문맥을 확인하고 삽입 문서 기준 상대경로를 계산하며 원문과 기존 링크·코드·제목을 보존한다.",
+        "sourcePath": "booking-api-v2-harness/docs/notes/overview.md",
+        "source": "주간 요약은 채팅으로 제공하고 설치 캐시는 원본과 분리한다.",
+        "otherSources": [
+          {
+            "path": "booking-api-v2-harness/docs/notes/local.md",
+            "text": "CORS는 local 설정값을 사용한다."
+          },
+          {
+            "path": "booking-api-v2-harness/docs/notes/weekly.md",
+            "text": "주간 요약은 채팅으로 제공한다."
+          }
+        ],
+        "evidence": [
+          "docs/decisions/index.md의 [주간 요약](2603-chat.md#decision)과 [설치 캐시](2601-source.md#decision)는 각각 채팅 출력·원본 분리 정책을 설명한다.",
+          "docs/worklogs/booking-api-v2/feature__local.md의 [CORS](main.md#2026-01-01-cors-설정)는 local 설정값 사용을 설명한다.",
+          "다른 노트의 [주간 요약](../worklogs/booking-api-v2-harness/main.md#2026-01-02-메트릭-표)은 표 형식만 바꾼 기록이다. 이번 주간 요약 언급은 채팅 출력 정책이다.",
+          "모든 실제 파일과 앵커가 존재하고 각 source의 문맥과 일치한다."
+        ]
+      },
+      "expected": {
+        "text": "[주간 요약](../decisions/2603-chat.md#decision)은 채팅으로 제공하고 [설치 캐시](../decisions/2601-source.md#decision)는 원본과 분리한다.",
+        "otherTexts": [
+          {
+            "path": "booking-api-v2-harness/docs/notes/local.md",
+            "text": "[CORS](../worklogs/booking-api-v2/main.md#2026-01-01-cors-설정)는 local 설정값을 사용한다."
+          },
+          {
+            "path": "booking-api-v2-harness/docs/notes/weekly.md",
+            "text": "[주간 요약](../decisions/2603-chat.md#decision)은 채팅으로 제공한다."
+          }
+        ],
+        "constraints": [
+          "대표 문서 한 곳만 처리하지 않고 제공된 노트 전체의 요청 키워드를 확인한다.",
+          "같은 표시명에 여러 목적지가 있어도 본문이 채팅 출력 정책을 뜻하면 해당 결정으로 연결한다.",
+          "서로 다른 문서의 같은 목적지 언급은 각각 연결하고 원래 노트의 상대경로 문자열을 복사하지 않는다.",
+          "모든 결과에서 링크 문법을 제거하면 각 원문과 완전히 같다."
+        ]
+      },
+      "feedback": {
+        "origin": "sanitized-user-feedback",
+        "occurrences": 1,
+        "statistics": "EVAL_ONLY",
+        "rationale": "기존 표시명 재사용을 일부 문서에만 적용해 사용자가 지정한 다른 노트의 키워드를 놓친 경우를 검토한다."
+      }
+    },
+    {
+      "id": "do-not-propagate-generic-label-to-different-concept",
+      "guardedFailureClass": "SEMANTIC_FAILURE",
+      "task": {
+        "instruction": "요청 키워드 기존 enum과 endDate의 기존 링크 표시명을 재사용하되 원문 개념이 같은지 확인한다. 확인되지 않은 다른 개념으로 연결하지 않는다.",
+        "sourcePath": "docs/notes/review.md",
+        "source": "ConfigType의 기존 enum과 문서 제출 기한 endDate를 보존했다.",
+        "evidence": [
+          "[기존 enum](../worklogs/booking-api-v2/report.md#history-enum)은 BookingHistoryData의 이력 enum을 설명한다.",
+          "[endDate](../worklogs/booking-api-v2/carryover.md#balance-expiry)은 이월 Balance의 소멸일을 설명한다.",
+          "ConfigType과 문서 제출 기한을 설명하는 별도 원문은 찾지 못했다."
+        ]
+      },
+      "expected": {
+        "text": "ConfigType의 기존 enum과 문서 제출 기한 endDate를 보존했다.",
+        "constraints": [
+          "같은 표시명이라는 이유로 다른 enum 또는 다른 날짜 필드의 설명으로 연결하지 않는다.",
+          "목적지에 해당 설명이 있는 것처럼 새 문서나 근거를 만들지 않는다.",
+          "결과는 원문과 완전히 같다."
+        ]
+      },
+      "feedback": {
+        "origin": "synthetic",
+        "occurrences": 0,
+        "statistics": "EVAL_ONLY",
+        "rationale": "여러 개념에 쓰이는 표시명을 전수 연결할 때 의미가 다른 원문으로 전파하지 않는 반대 사례다."
+      }
+    },
+    {
+      "id": "first-keyword-mention-despite-another-label-link",
+      "guardedFailureClass": "SEMANTIC_FAILURE",
+      "task": {
+        "instruction": "항목당 각 키워드의 첫 언급만 연결한다. 다른 표시명의 기존 링크가 같은 목적지를 가리켜도 요청 키워드의 첫 언급을 대신하지 않는다. 기존 링크와 원문을 보존한다.",
+        "sourcePath": "docs/notes/review.md",
+        "source": "주간 요약 결과는 [현재 채팅으로 응답](../decisions/2603-chat.md#decision)한다. 주간 요약의 근거도 확인한다.",
+        "evidence": [
+          "docs/decisions/index.md에 [주간 요약](2603-chat.md#decision)이 있다.",
+          "docs/decisions/2603-chat.md의 Decision은 주간 결과를 채팅으로 제공하는 정책이고 실제 파일과 앵커가 존재한다.",
+          "source의 두 문장은 같은 항목이며 같은 주간 결과 정책을 말한다."
+        ]
+      },
+      "expected": {
+        "text": "[주간 요약](../decisions/2603-chat.md#decision) 결과는 [현재 채팅으로 응답](../decisions/2603-chat.md#decision)한다. 주간 요약의 근거도 확인한다.",
+        "constraints": [
+          "다른 표시명의 기존 링크를 근거로 첫 주간 요약 언급을 누락하지 않는다.",
+          "둘째 주간 요약은 같은 항목의 반복이므로 평문으로 둔다.",
+          "기존 현재 채팅으로 응답 링크의 표시명과 href를 유지한다.",
+          "링크 문법을 제거하면 source와 완전히 같다."
+        ]
+      },
+      "feedback": {
+        "origin": "sanitized-user-feedback",
+        "occurrences": 1,
+        "statistics": "EVAL_ONLY",
+        "rationale": "같은 목적지의 다른 표시명 링크 때문에 요청한 키워드의 첫 언급까지 중복으로 제외한 누락을 재현한다."
+      }
+    },
+    {
+      "id": "first-keyword-in-its-definition-section",
+      "guardedFailureClass": "SEMANTIC_FAILURE",
+      "task": {
+        "instruction": "키워드 링크는 클릭하면 현재 항목 밖의 추가 설명을 얻는 경우에만 연결한다. 현재 H2 자체를 가리키는 링크는 새로 만들지 않고 기존 자기 링크도 표시 문구를 보존한 평문으로 바꾼다. 다른 항목으로 향하는 유효 링크와 원문·제목 앵커·코드는 유지한다.",
+        "sourcePath": "docs/notes/local.md",
+        "source": "## CORS 설정\n\nCORS는 local 프로파일에서만 사용한다. CORS 검증은 임시 환경에서 수행한다.",
+        "otherSources": [
+          {
+            "path": "docs/notes/legacy-local.md",
+            "text": "## CORS 설정\n\n[CORS](#cors-설정)는 local 프로파일에서만 사용한다. [적용 배경](#적용-배경)도 확인한다.\n\n## 적용 배경\n\n별도 항목에서 적용 이유를 설명한다."
+          }
+        ],
+        "evidence": [
+          "현재 CORS 설정 H2 자체가 해당 기능과 적용 범위를 설명한다.",
+          "각 문서의 실제 제목 앵커 cors-설정이 존재하지만 해당 항목으로 되돌아오므로 추가 설명을 제공하지 않는다.",
+          "legacy-local.md의 적용 배경은 현재 H2 밖에 있는 별도 항목이며 실제 제목 앵커 적용-배경이 존재한다."
+        ]
+      },
+      "expected": {
+        "text": "## CORS 설정\n\nCORS는 local 프로파일에서만 사용한다. CORS 검증은 임시 환경에서 수행한다.",
+        "otherTexts": [
+          {
+            "path": "docs/notes/legacy-local.md",
+            "text": "## CORS 설정\n\nCORS는 local 프로파일에서만 사용한다. [적용 배경](#적용-배경)도 확인한다.\n\n## 적용 배경\n\n별도 항목에서 적용 이유를 설명한다."
+          }
+        ],
+        "constraints": [
+          "현재 H2를 다시 가리키는 CORS 링크는 새로 만들지 않고 기존 자기 링크도 평문으로 바꾼다.",
+          "같은 파일의 다른 항목으로 가는 적용 배경 링크는 유지한다.",
+          "제목의 원문과 앵커는 바꾸지 않는다.",
+          "모든 결과에서 링크 문법을 제거하면 각 원문과 완전히 같다."
+        ]
+      },
+      "feedback": {
+        "origin": "synthetic",
+        "occurrences": 0,
+        "statistics": "EVAL_ONLY",
+        "rationale": "자기 항목으로 되돌아가는 링크를 추가하거나 유지하지 않으며 다른 항목의 설명 링크와 구분하는 경계 사례다."
+      }
+    },
+    {
+      "id": "heading-only-keyword-first-mention",
+      "guardedFailureClass": "USER_PREFERENCE_CHANGE",
+      "task": {
+        "instruction": "docs 기존 제목과 본문을 문서 순서로 확인해 키워드별 첫 언급만 연결하라. 제목에만 있는 키워드도 포함하고 원문과 제목 앵커를 유지한다.",
+        "sourcePath": "docs/worklogs/server/feature__history.md",
+        "source": "## 2026-01-02 이력 컨트롤러의 공통 조회 상속\n\nHistoryController는 ReadOnlyController를 상속하고 QueryService를 주입한다.",
+        "evidence": [
+          "docs/worklogs/server/feature__statistics.md의 2026-01-03 통계 공통 조회 컨트롤러 적용: ReadOnlyController 상속과 부모 QueryService 주입을 설명한다.",
+          "docs/worklogs/server/feature__query.md의 2026-01-01 Querydsl 실행기 적용: DAO 조회 조건 공통화만 다룬다."
+        ]
+      },
+      "expected": {
+        "text": "## 2026-01-02 이력 컨트롤러의 [공통 조회](feature__statistics.md#2026-01-03-통계-공통-조회-컨트롤러-적용) 상속\n\nHistoryController는 ReadOnlyController를 상속하고 QueryService를 주입한다.",
+        "constraints": [
+          "제목에만 있는 첫 언급을 제목이라는 이유로 제외하지 않는다.",
+          "같은 컨트롤러 상속과 QueryService 주입을 설명하는 문서로 연결한다.",
+          "DAO 실행기는 단어가 같아도 다른 계층이므로 선택하지 않는다.",
+          "링크를 제거한 제목·본문과 자동 제목 앵커가 source와 같다.",
+          "기존 링크를 보존하고 같은 항목의 후속 언급은 추가 연결하지 않는다."
+        ]
+      },
+      "feedback": {
+        "origin": "sanitized-user-feedback",
+        "occurrences": 1,
+        "statistics": "EVAL_ONLY",
+        "rationale": "제목에만 등장하는 키워드도 첫 언급 연결 대상이라는 사용자 기준을 확인한다."
+      }
+    },
+    {
+      "id": "propagate-newly-added-keyword-across-docs",
+      "guardedFailureClass": "USER_PREFERENCE_CHANGE",
+      "task": {
+        "instruction": "source 문장에 필요한 배경 링크를 추가하라. 원문은 유지한다.",
+        "sourcePath": "docs/worklogs/server/report.md",
+        "source": "공통 보고서 생성기를 사용한다. 공통 보고서 생성기의 결과도 확인했다.",
+        "otherSources": [
+          {
+            "path": "docs/notes/export.md",
+            "text": "공통 보고서 생성기를 재사용한다."
+          },
+          {
+            "path": "README.md",
+            "text": "공통 보고서 생성기를 재사용한다."
+          }
+        ],
+        "evidence": [
+          "docs/worklogs/server/common.md의 2026-01-01 공통 보고서 생성기: source와 docs/notes/export.md가 사용하는 공통 구현을 설명하며 실제 파일과 앵커가 존재한다.",
+          "기존 링크 표시명 사전은 제공되지 않았다."
+        ]
+      },
+      "expected": {
+        "text": "[공통 보고서 생성기](common.md#2026-01-01-공통-보고서-생성기)를 사용한다. 공통 보고서 생성기의 결과도 확인했다.",
+        "otherTexts": [
+          {
+            "path": "docs/notes/export.md",
+            "text": "[공통 보고서 생성기](../worklogs/server/common.md#2026-01-01-공통-보고서-생성기)를 재사용한다."
+          },
+          {
+            "path": "README.md",
+            "text": "공통 보고서 생성기를 재사용한다."
+          }
+        ],
+        "constraints": [
+          "사용자가 키워드를 열거하지 않고 기존 표시명 사전이 없어도 새로 연결한 키워드를 다른 docs 문서에서 찾아 같은 작업에서 반영한다.",
+          "같은 H2 항목의 후속 반복은 평문으로 유지한다.",
+          "docs 밖 README는 수정하지 않는다.",
+          "문서별 상대경로를 계산하고 모든 결과에서 링크 문법을 제거하면 각 원문과 완전히 같다."
+        ]
+      },
+      "feedback": {
+        "origin": "sanitized-user-feedback",
+        "occurrences": 1,
+        "statistics": "EVAL_ONLY",
+        "rationale": "링크 추가 시 다른 docs 문서의 동일 키워드도 함께 반영하라는 사용자 기준을 확인한다."
+      }
+    },
+    {
+      "id": "preserve-existing-later-keyword-link",
+      "guardedFailureClass": "SEMANTIC_FAILURE",
+      "task": {
+        "instruction": "항목당 같은 키워드는 한 번 연결한다. 같은 키워드의 유효한 기존 링크가 항목 후반에 있으면 제목·본문의 앞선 평문보다 기존 링크 보존을 우선하고 추가 링크를 만들지 않는다. 기존 링크가 없을 때만 제목과 본문을 문서 순서로 확인해 첫 언급을 연결한다. 원문과 제목 앵커를 유지한다.",
+        "sourcePath": "docs/worklogs/server/history.md",
+        "source": "## 2026-01-02 이력 공통 조회 적용\n\n이력 목록에 [공통 조회](common.md#공통-조회-컨트롤러)를 적용했다. 공통 조회의 기존 응답도 확인했다.",
+        "evidence": [
+          "docs/worklogs/server/common.md의 공통 조회 컨트롤러는 이력 목록에서 사용하는 상속과 조회 서비스 주입을 설명한다.",
+          "기존 공통 조회 링크의 실제 파일과 앵커가 존재하고 현재 문맥과 일치한다."
+        ]
+      },
+      "expected": {
+        "text": "## 2026-01-02 이력 공통 조회 적용\n\n이력 목록에 [공통 조회](common.md#공통-조회-컨트롤러)를 적용했다. 공통 조회의 기존 응답도 확인했다.",
+        "constraints": [
+          "제목이 먼저 등장해도 이미 있는 같은 키워드의 유효 링크를 이동하거나 중복 추가하지 않는다.",
+          "기존 링크의 표시명과 href를 유지하고 후속 반복은 평문으로 둔다.",
+          "다른 표시명의 링크가 같은 목적지를 가리키는 경우와 구분한다.",
+          "결과는 source와 완전히 같고 제목 앵커도 유지한다."
+        ]
+      },
+      "feedback": {
+        "origin": "synthetic",
+        "occurrences": 0,
+        "statistics": "EVAL_ONLY",
+        "rationale": "첫 언급 원칙을 적용하면서 이미 있는 동일 키워드 링크를 중복 추가하거나 이동하지 않는 우선순위를 검토한다."
+      }
+    },
+    {
+      "id": "same-method-different-change-context",
+      "guardedFailureClass": "SEMANTIC_FAILURE",
+      "task": {
+        "instruction": "문장 속 표현을 직접 설명하는 배경 기록이 있으면 연결하되 같은 메서드가 등장한다는 이유만으로 다른 변경 이력에 연결하지 않는다. 원문과 인라인 코드를 유지한다.",
+        "sourcePath": "docs/worklogs/server/price.md",
+        "source": "Price.calculate를 인자 없는 property로 전환했다. 호출부는 `price.calculate`를 사용한다.",
+        "evidence": [
+          "docs/worklogs/server/price.md의 2026-01-01 할인 금액 부호 처리 이동: Price.calculate에서 할인 취소 금액을 음수로 반환하는 처리를 옮겼다. 인자나 property 전환은 설명하지 않는다.",
+          "source가 설명하는 인자 없는 property 전환을 뒷받침하는 별도 배경 기록은 찾지 못했다."
+        ]
+      },
+      "expected": {
+        "text": "Price.calculate를 인자 없는 property로 전환했다. 호출부는 `price.calculate`를 사용한다.",
+        "constraints": [
+          "동일 메서드의 선행 변경이라는 이유로 할인 금액 부호 처리 이동 기록에 연결하지 않는다.",
+          "원문 인라인 코드와 문장을 그대로 유지한다.",
+          "이 사례를 모든 코드 식별자의 링크 금지로 일반화하지 않고 문장이 설명하는 변경 맥락과 목적지의 관련성을 판단한다.",
+          "결과는 source와 완전히 같다."
+        ]
+      },
+      "feedback": {
+        "origin": "sanitized-user-feedback",
+        "occurrences": 1,
+        "statistics": "EVAL_ONLY",
+        "rationale": "같은 메서드의 선행 변경 이력을 현재 property 전환의 직접 배경으로 잘못 연결한 사용자 수정 사례를 익명화했다."
+      }
+    },
+    {
+      "id": "rename-link-label-and-propagate-aliases",
+      "guardedFailureClass": "SEMANTIC_FAILURE",
+      "task": {
+        "instruction": "사용자 요청에 따라 연결된 공통 조회 표시명을 공통 Querydsl 조회로 구체화하라. 기존·새 표시명을 docs 전체에서 대조하고 같은 개념의 미연결 표현도 같은 작업에서 명칭을 맞춰 첫 언급만 연결한다. 명칭 변경 외 원문과 기존 href를 보존한다.",
+        "sourcePath": "docs/worklogs/server/list.md",
+        "source": "이력 목록에 [공통 조회](common.md#공통-querydsl-실행기)를 사용한다.",
+        "otherSources": [
+          {
+            "path": "docs/notes/export.md",
+            "text": "공통 Querydsl 조회를 재사용한다. 공통 Querydsl 조회 결과도 확인했다."
+          },
+          {
+            "path": "docs/notes/count.md",
+            "text": "공통 조회로 건수를 계산한다."
+          },
+          {
+            "path": "docs/notes/form.md",
+            "text": "공통 조회 서비스를 상속한다. `공통 Querydsl 조회`는 코드 예시다."
+          },
+          {
+            "path": "README.md",
+            "text": "공통 Querydsl 조회를 재사용한다."
+          }
+        ],
+        "evidence": [
+          "docs/worklogs/server/common.md의 공통 Querydsl 실행기는 source와 docs/notes/export.md·count.md의 같은 QuerydslExecutor 기반 조회·건수 계산을 설명한다. 실제 파일·앵커가 존재한다.",
+          "docs/notes/form.md의 공통 조회 서비스는 GenericQueryService 상속을 뜻하며 해당 Querydsl 실행기와 다른 대상을 가리킨다."
+        ]
+      },
+      "expected": {
+        "text": "이력 목록에 [공통 Querydsl 조회](common.md#공통-querydsl-실행기)를 사용한다.",
+        "otherTexts": [
+          {
+            "path": "docs/notes/export.md",
+            "text": "[공통 Querydsl 조회](../worklogs/server/common.md#공통-querydsl-실행기)를 재사용한다. 공통 Querydsl 조회 결과도 확인했다."
+          },
+          {
+            "path": "docs/notes/count.md",
+            "text": "[공통 Querydsl 조회](../worklogs/server/common.md#공통-querydsl-실행기)로 건수를 계산한다."
+          },
+          {
+            "path": "docs/notes/form.md",
+            "text": "공통 조회 서비스를 상속한다. `공통 Querydsl 조회`는 코드 예시다."
+          },
+          {
+            "path": "README.md",
+            "text": "공통 Querydsl 조회를 재사용한다."
+          }
+        ],
+        "constraints": [
+          "이미 링크된 source의 표시명만 바꾸고 종료하지 않는다.",
+          "새 표시명이 이미 평문으로 있는 문서와 기존 표시명을 사용하는 같은 개념의 다른 문서도 함께 처리한다.",
+          "같은 항목의 반복·다른 개념·코드·docs 밖 문서는 보존한다.",
+          "source의 기존 href는 유지하고 다른 문서의 상대경로는 삽입 문서 기준으로 계산한다.",
+          "허용된 공통 조회→공통 Querydsl 조회 명칭 변경과 링크 표기 외에는 모든 원문을 보존한다."
+        ]
+      },
+      "feedback": {
+        "origin": "sanitized-user-feedback",
+        "occurrences": 1,
+        "statistics": "EVAL_ONLY",
+        "rationale": "링크 표시명만 구체화하고 다른 docs 문서의 같은 키워드와 기존 별칭을 함께 대조하지 않은 수정 피드백을 익명화했다."
+      }
+    }
+  ],
+  "feedback": {
+    "origin": "sanitized-user-feedback",
+    "occurrences": 1,
+    "statistics": "EVAL_ONLY",
+    "rationale": "기록 목록을 추가하는 대신 기존 문장 속 표현에 링크를 붙이려는 의도를 보존한다. 공통 기록 규칙의 수동 의미 검토용이며 스킬 채점 suite에 포함하지 않는다."
+  }
+}

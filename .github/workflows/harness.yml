@@ -1,0 +1,25 @@
+name: Verify Blacktokki Agent Plugin
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: 공개 파일 민감정보 검사
+        run: node scripts/check-public-files.mjs
+      - run: node --test scripts/__tests__/*.test.mjs
+      - run: node scripts/evaluate-harness.mjs check

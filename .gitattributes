@@ -1,0 +1,13 @@
+# 저장소별 설치에 쓰는 소스 압축본에서 개발용 파일만 제외한다.
+# 내장 스킬이 참조하는 docs/decisions/는 배포한다.
+/.gitattributes export-ignore
+/.github export-ignore
+/.gitignore export-ignore
+/AGENTS.md export-ignore
+/CHANGELOG.md export-ignore
+/README.md export-ignore
+/evals export-ignore
+/rules/evaluation-taxonomy.json export-ignore
+/scripts/__tests__ export-ignore
+/scripts/check-public-files.mjs export-ignore
+/scripts/evaluate-harness.mjs export-ignore

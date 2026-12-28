@@ -1,0 +1,12 @@
+{
+  "name": "blacktokki-agents",
+  "interface": { "displayName": "Blacktokki Agents" },
+  "plugins": [
+    {
+      "name": "blacktokki-agent-plugin",
+      "source": { "source": "local", "path": "./" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

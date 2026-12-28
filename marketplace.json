@@ -1,0 +1,9 @@
+{
+  "name": "blacktokki-agents",
+  "plugins": [
+    {
+      "name": "blacktokki-agent-plugin",
+      "source": "./"
+    }
+  ]
+}

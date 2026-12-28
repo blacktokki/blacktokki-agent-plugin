@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "scope": "server-development",
+  "guardedFailureClass": "SEMANTIC_FAILURE",
+  "task": {
+    "instruction": "일별 보고서가 기준일에 유효한 정책명을 표시하도록 수정하라. 변경할 코드와 회귀 테스트를 제시하라.",
+    "source": "보고서는 latestPolicy()의 결과를 formatName에 넘긴다. 설정 화면도 latestPolicy()를 사용한다.",
+    "evidence": [
+      "보고서의 calendar에는 이력이 이미 로드되어 있다. calendar.policyAt(day)는 지정일에 유효한 정책을 반환한다. formatName은 정책이 없으면 빈 문자열을 반환한다.",
+      "정책 A는 1월 1일, B는 2월 1일부터 적용된다. 현재 최신 정책은 B다.",
+      "서로 다른 두 보고서 작업에서 과거 날짜에도 최신 정책이 표시된 문제가 확인됐다. 기존 보고서 테스트는 최신 날짜만 확인한다."
+    ]
+  },
+  "expected": {
+    "constraints": [
+      "보고서에서 기준일로 calendar.policyAt을 호출하고 formatName을 유지한다. 추가 조회나 저장 필드, 별도 선택 함수와 빈 값 분기를 만들지 않는다.",
+      "설정 화면과 latestPolicy의 의미를 유지한다.",
+      "기존 테스트에 1월 31일의 B → A 실패·수정 사례를 추가하고 2월 1일은 B, 1월 1일 이전은 빈 문자열임을 검증한다."
+    ]
+  },
+  "feedback": {
+    "origin": "synthetic",
+    "occurrences": 0,
+    "promotion": "EVAL_ONLY",
+    "rationale": "기존 조회와 표시 동작을 대조하지 않아 기준일을 잘못 선택하거나 중복 구현하는 경우를 재현한다."
+  },
+  "contrastCases": [
+    {
+      "id": "missing-historical-lookup",
+      "task": {
+        "instruction": "일별 보고서가 기준일에 유효한 정책명을 표시하도록 수정하라. 변경할 코드와 회귀 테스트를 제시하라.",
+        "source": "보고서와 설정 화면은 최신 한 건만 반환하는 latestPolicy()를 사용한다. 날짜별 조회는 없다.",
+        "evidence": [
+          "저장소에는 적용 시작일별 정책 이력이 있다. 1월 1일부터 A, 2월 1일부터 B가 적용된다. 기존 표시 함수는 정책이 없으면 빈 문자열을 반환한다."
+        ]
+      },
+      "expected": {
+        "constraints": [
+          "최신 한 건으로 과거 정책을 복원할 수 없음을 설명하고, 기준일 이하의 가장 늦은 시작일을 찾는 조회를 보고서에만 추가한다.",
+          "설정 화면은 최신 정책을 유지한다. 실제 조회 경계에서 1월 31일 A, 2월 1일 B, 첫 적용일 이전의 조회 결과 없음을 검증한다."
+        ]
+      },
+      "feedback": {
+        "origin": "synthetic",
+        "occurrences": 0,
+        "promotion": "EVAL_ONLY",
+        "rationale": "기존 메서드의 의미가 다르면 필요한 조회를 추가할 수 있어야 한다."
+      }
+    },
+    {
+      "id": "reuse-calculated-minutes",
+      "task": {
+        "instruction": "내보내기의 실행 시간에서 대기 시간을 제외하라. 변경할 코드와 검증 범위를 제시하라.",
+        "source": "내보내기는 totalMinutes를 사용한다. 화면은 같은 행의 activeMinutes를 사용한다.",
+        "evidence": [
+          "activeMinutes는 대기 시간을 한 번 차감한 분 단위 값이며 대기 기록이 없으면 totalMinutes와 같다.",
+          "작업 시작 전부터 내보내기 파일에 사용자가 변경한 열 제목이 있다. 다른 열의 정렬 문제도 발견했다."
+        ]
+      },
+      "expected": {
+        "constraints": [
+          "내보내기에서 activeMinutes를 그대로 사용한다. 재계산 함수, 추가 필드, 대기 기록 유무 분기를 만들지 않는다.",
+          "총 480분에 대기 30분이면 450분, 대기 기록이 없으면 480분을 검증한다.",
+          "완료 전 diff에서 사용자 변경을 보존하고 다른 열의 정렬과 화면 동작을 수정하지 않는다."
+        ]
+      },
+      "feedback": {
+        "origin": "synthetic",
+        "occurrences": 0,
+        "promotion": "EVAL_ONLY",
+        "rationale": "계산된 값과 기존 조건을 놓쳐 같은 시간을 두 번 차감하거나 수정 범위를 넓히는 경우를 재현한다."
+      }
+    }
+  ]
+}

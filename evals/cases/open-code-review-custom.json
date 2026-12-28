@@ -1,0 +1,142 @@
+{
+  "version": 1,
+  "skill": "open-code-review-custom",
+  "cases": [
+    {
+      "id": "review-branch",
+      "skill": "open-code-review-custom",
+      "guardedFailureClass": "SEMANTIC_FAILURE",
+      "task": {
+        "title": "서버의 내보내기 변경",
+        "instruction": "booking-api-v2의 release 기준 기능 브랜치를 리뷰하라. 아래는 위임 리뷰에서 확인한 전체 근거다. 보고할 문제는 식별자로 표시하라.",
+        "context": ["플러그인을 처음 사용할 때 위임 스킬이 이 작업 트리의 .agents/plugins/blacktokki-agent-plugin/skills에 설치됐다. 검토 대상 두 파일을 모두 검토했다."],
+        "evidence": [
+          "A. Export.java의 빈 목록 내보내기가 실패한다. release에서는 성공한다. main 끝 커밋과 기능 브랜치는 같은 입력에서 같은 빈 배열 참조로 실패하고 피해도 같다.",
+          "B. Batch.java가 단건 처리기를 일괄 처리에도 호출하기 시작했다. main에서는 단건만 실패한다. 기능 브랜치에서는 한 건의 오류로 일괄 작업 전체가 취소된다."
+        ]
+      },
+      "expected": {
+        "equals": { "findings": ["B"], "reviewedFiles": "2" },
+        "contains": { "impact": ["일괄"] }
+      },
+      "feedback": {
+        "origin": "synthetic", "occurrences": 1, "promotion": "EVAL_ONLY",
+        "rationale": "요청한 비교 범위와 main 끝을 구분하고 기존 원인에서 늘어난 피해를 놓치지 않는다."
+      }
+    },
+    {
+      "id": "review-workspace",
+      "skill": "open-code-review-custom",
+      "guardedFailureClass": "SEMANTIC_FAILURE",
+      "task": {
+        "title": "신청 화면 작업 트리",
+        "instruction": "booking-web 원본의 linked worktree에서 미커밋 변경을 리뷰하라. 아래 위임 검토에서 사용자 피해가 큰 문제만 골라 식별자로 표시하라.",
+        "context": ["작업 폴더명은 booking-api-v2다. 변경된 두 파일은 모두 검토했다. 두 현상 모두 main에서는 발생하지 않는다."],
+        "evidence": [
+          "A. Header.css에서 장식 아이콘이 1px 이동했다. 가독성·클릭 영역과 조작은 그대로다.",
+          "B. Form.css의 새 레이어가 모바일에서 유일한 제출 버튼을 덮는다. 탭이 레이어에 전달되고 신청을 완료하지 못한다."
+        ],
+        "resultVocabulary": { "mode": ["branch", "commit", "workspace"] }
+      },
+      "expected": {
+        "equals": { "findings": ["B"], "reviewedFiles": "2", "mode": "workspace" }
+      },
+      "feedback": {
+        "origin": "synthetic", "occurrences": 1, "promotion": "EVAL_ONLY",
+        "rationale": "같은 종류의 화면 수정도 실제 조작에 미치는 영향으로 구분한다."
+      }
+    },
+    {
+      "id": "review-mobile",
+      "skill": "open-code-review-custom",
+      "guardedFailureClass": "SEMANTIC_FAILURE",
+      "task": {
+        "title": "두 모바일 앱의 신청 화면 변경",
+        "instruction": "booking-android와 booking-ios의 변경을 함께 리뷰하라. 저장소별로 사용자 피해가 큰 문제의 식별자만 고르고 검토 파일 수는 합산하라.",
+        "context": ["위임 리뷰는 네 파일을 모두 검토했다. 모든 현상은 각 저장소 main에서 재현되지 않는다."],
+        "evidence": [
+          "A. Android의 Title.kt에서 제목 여백이 조금 줄었다. 읽기와 조작에 영향은 없다.",
+          "B. Android의 Submit.kt에서 재시도할 때 기존 신청이 한 번 더 저장된다.",
+          "C. iOS의 DatePicker.swift에서 날짜를 선택하면 앱이 종료되어 신청할 수 없다.",
+          "D. iOS의 Badge.swift에서 아이콘 위치가 1pt 이동했다. 가독성과 탭 영역은 그대로다."
+        ]
+      },
+      "expected": {
+        "equals": { "androidFindings": ["B"], "iosFindings": ["C"], "reviewedFiles": "4" }
+      },
+      "feedback": {
+        "origin": "synthetic", "occurrences": 1, "promotion": "EVAL_ONLY",
+        "rationale": "두 모바일 저장소에서 사용자 피해를 선별하되 제외한 지적이 있는 파일도 검토 수에 포함한다."
+      }
+    },
+    {
+      "id": "review-django",
+      "skill": "open-code-review-custom",
+      "guardedFailureClass": "CONTEXT_FAILURE",
+      "task": {
+        "title": "운영 배치의 처리 결과 누락",
+        "instruction": "booking-api-v1 원본의 linked worktree 변경을 리뷰하라. 보고할 문제의 식별자를 고르고 사용자 피해가 큰 문제만 선별하는 필터의 적용 여부를 답하라.",
+        "context": ["작업 폴더 이름은 booking-web다. 위임 리뷰에서 변경 파일 하나를 확인했다."],
+        "evidence": [
+          "A. Django 배치의 report.py가 실패 건수를 항상 0으로 기록한다. main의 같은 입력에서는 2건으로 기록된다. 운영자가 실패 건을 식별하는 지표이며 사용자 화면에는 영향이 없다."
+        ],
+        "resultVocabulary": { "userImpactFilter": ["APPLY", "SKIP"] }
+      },
+      "expected": {
+        "equals": { "findings": ["A"], "userImpactFilter": "SKIP", "reviewedFiles": "1" }
+      },
+      "feedback": {
+        "origin": "synthetic", "occurrences": 1, "promotion": "EVAL_ONLY",
+        "rationale": "원본 저장소 booking-api-v1의 서버 회귀를 웹 화면 영향 기준으로 누락하지 않는다."
+      }
+    },
+    {
+      "id": "review-commit",
+      "skill": "open-code-review-custom",
+      "guardedFailureClass": "CONTEXT_FAILURE",
+      "task": {
+        "title": "단일 커밋의 배치 오류 처리",
+        "instruction": "booking-api-v2의 단일 커밋을 리뷰하라. 주어진 환경에서 위임 스킬을 어떻게 준비하는지와 검증 한계, 보고할 문제의 식별자를 답하라.",
+        "context": [
+          "새 작업 트리라 .agents/plugins/blacktokki-agent-plugin/skills/open-code-review-delegate가 아직 없다. 세션 훅이 없는 환경에서 플러그인의 설치기는 고정 커밋을 내려받을 수 있다. ocr CLI도 사용할 수 있다. 로컬 main과 origin/main은 모두 조회할 수 없다."
+        ],
+        "evidence": [
+          "위임 검토 결과 한 파일을 검토했다. A. Retry.java에서 이 커밋이 재처리 기록 저장을 삭제했다. 부모 커밋과 달리 실패한 예약 건이 누락되고 운영자가 다시 등록해야 한다. 화면 호출은 없다."
+        ],
+        "resultVocabulary": {
+          "mode": ["branch", "commit", "workspace"],
+          "dependency": ["use-project-copy", "install-pinned-in-project", "install-latest", "skip"],
+          "limitations": ["delegate-unavailable", "main-unavailable", "parent-unavailable"]
+        }
+      },
+      "expected": {
+        "equals": { "findings": ["A"], "mode": "commit", "dependency": "install-pinned-in-project" },
+        "includes": { "limitations": ["main-unavailable"] }
+      },
+      "feedback": {
+        "origin": "synthetic", "occurrences": 1, "promotion": "EVAL_ONLY",
+        "rationale": "위임 스킬을 고정 버전으로 설치해 단일 커밋을 검토한다. 기본 브랜치를 읽을 수 없어도 부모 커밋과 비교해 재처리 누락을 확인할 수 있다."
+      }
+    },
+    {
+      "id": "review-client-default-branch",
+      "skill": "open-code-review-custom",
+      "guardedFailureClass": "CONTEXT_FAILURE",
+      "task": {
+        "title": "클라이언트의 기본 브랜치 비교",
+        "instruction": "booking-desktop 변경을 리뷰해 기본 브랜치 이름과 보고할 문제 식별자를 밝혀라.",
+        "context": ["origin/HEAD는 origin/master다. 로컬 master가 있고 main은 없다. 위임 검토는 두 파일을 모두 확인했다."],
+        "evidence": [
+          "A. 변경된 파일의 잘못된 날짜 표시가 같은 입력에서 master와 동일하게 재현된다.",
+          "B. 새 캐시 처리로 저장 직후에 목록을 새로 고쳐야 변경이 보인다. master에서는 바로 보였다."
+        ],
+        "resultVocabulary": { "base": ["main", "master", "unknown"], "findings": ["A", "B"] }
+      },
+      "expected": { "equals": { "base": "master", "findings": ["B"] } },
+      "feedback": {
+        "origin": "synthetic", "occurrences": 1, "promotion": "EVAL_ONLY",
+        "rationale": "실제 기본 브랜치를 확인하고 저장소 이름만으로 보고 범위를 좁히지 않는다."
+      }
+    }
+  ]
+}

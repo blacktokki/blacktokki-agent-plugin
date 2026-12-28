@@ -1,0 +1,60 @@
+{
+  "patterns": [
+    {
+      "kind": "EMAIL",
+      "classification": "blocking",
+      "pattern": "\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b",
+      "flags": "giu",
+      "replacement": "[EMAIL_REDACTED]"
+    },
+    {
+      "kind": "IP",
+      "classification": "blocking",
+      "pattern": "\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b",
+      "flags": "gu",
+      "replacement": "[IP_REDACTED]"
+    },
+    {
+      "kind": "CREDENTIAL_ASSIGNMENT",
+      "classification": "blocking",
+      "pattern": "\\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token)\\b[\"']?\\s*[:=]\\s*[\"']?(?!\\[[A-Z_]+\\])[^\\s,;\"']+",
+      "flags": "giu",
+      "replacement": "[CREDENTIAL_REDACTED]"
+    },
+    {
+      "kind": "BEARER_TOKEN",
+      "classification": "blocking",
+      "pattern": "\\bBearer\\s+[A-Za-z0-9._~+/=-]{8,}",
+      "flags": "gu",
+      "replacement": "[BEARER_TOKEN_REDACTED]"
+    },
+    {
+      "kind": "PRIVATE_KEY",
+      "classification": "blocking",
+      "pattern": "-----BEGIN ((?:RSA |EC |OPENSSH )?PRIVATE KEY)-----(?:[\\s\\S]*?-----END \\1-----)?",
+      "flags": "gu",
+      "replacement": "[PRIVATE_KEY_REDACTED]"
+    },
+    {
+      "kind": "URL",
+      "classification": "review",
+      "pattern": "https?:\\/\\/[^\\s)\\]}>,]+",
+      "flags": "giu",
+      "replacement": "[URL_REDACTED]"
+    },
+    {
+      "kind": "IDENTIFIER",
+      "classification": "review",
+      "pattern": "(서버|도메인|계정|사용자|아이디|server|domain|account|user|host)\\s*[:=]\\s*(?!\\[[A-Z_]+\\])[^\\s,;]+",
+      "flags": "giu",
+      "replacement": "$1: [IDENTIFIER_REDACTED]"
+    },
+    {
+      "kind": "DOMAIN",
+      "classification": "review",
+      "pattern": "\\b(?:[a-z0-9-]+\\.)+(?:com|net|org|co\\.kr|kr|io|internal|local)\\b",
+      "flags": "giu",
+      "replacement": "[DOMAIN_REDACTED]"
+    }
+  ]
+}

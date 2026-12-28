@@ -1,0 +1,346 @@
+/**
+ * 로컬 세션 근거를 날짜별 숫자로 집계하고 중앙 worklog의 frontmatter만 갱신합니다.
+ * 원문 대화와 식별자는 저장하지 않으며, 입력 읽기 실패나 동시 수정 시 본문을 보존합니다.
+ * @module worklog-metadata
+ */
+import { constants, lstatSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+import { UNRESOLVED_BRANCH, bounds, checkout_candidates, checkout_history, database, day, jsonl, stable_checkout, valid_branch } from "./lib/worklog-lib.mjs";
+
+export * from "./lib/worklog-lib.mjs";
+
+/**
+ * 실행 구간의 합집합과 두 turn 이상 겹치는 시간을 한 번씩 계산합니다.
+ * @param {Array<[number, number]>} intervals 시작·종료 epoch milliseconds
+ * @returns {[number, number]} 전체 시간과 동시 작업 시간
+ */
+export function work_time_ms(intervals) {
+  const events = new Map();
+  for (const [start, end] of intervals) {
+    events.set(start, (events.get(start) ?? 0) + 1);
+    events.set(end, (events.get(end) ?? 0) - 1);
+  }
+  let total = 0, concurrent = 0, active = 0, previous = null;
+  for (const [stamp, change] of [...events].sort((a, b) => a[0] - b[0])) {
+    if (previous !== null) {
+      if (active >= 1) total += stamp - previous;
+      if (active >= 2) concurrent += stamp - previous;
+    }
+    active += change;
+    previous = stamp;
+  }
+  return [total, concurrent];
+}
+
+/**
+ * 확인된 구간에서 사용자 응답 대기를 제외합니다. 진행 중에는 마지막 실행 근거를 상한으로 사용합니다.
+ * @param {number} start 시작 epoch milliseconds
+ * @param {number|null} end 종료 epoch milliseconds
+ * @param {Array<[number, number]>} pauses 확인된 대기 구간
+ * @returns {Array<[number, number]>} 집계할 실행 구간
+ */
+export function active_intervals(start, end, pauses) {
+  let result = end !== null && end >= start ? [[start, end]] : [];
+  for (const [left, right] of pauses) {
+    result = result.flatMap(([a, b]) => [[a, Math.min(left, b)], [Math.max(right, a), b]])
+      .filter(([a, b]) => b > a);
+  }
+  return result;
+}
+
+/**
+ * YAML frontmatter와 Markdown 본문을 구분하고 본문 내용은 해석하지 않습니다.
+ * @param {string} content 원본 문서
+ * @returns {[string, string]} frontmatter와 본문
+ */
+export function document_body(content) {
+  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/u);
+  return match ? [match[1], content.slice(match[0].length).replace(/^[\r\n]+/u, "")] : ["", content];
+}
+
+function worklog_text(bytes) {
+  try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); }
+  catch { throw new Error("worklog UTF-8 해독 실패: 원본 내용을 보존했습니다"); }
+}
+
+function with_metrics(content, lines) {
+  const match = content.match(/^---(\r?\n)([\s\S]*?)\r?\n---(\r?\n)/u);
+  if (!match) return `---\n${lines.join("\n")}\n---\n\n${content}`;
+  const [, newline, frontmatter, closingNewline] = match;
+  let removing = false, existing = "";
+  for (const line of frontmatter.split(/(?<=\n)/u)) {
+    const value = line.replace(/\r?\n$/u, "");
+    if (/^worklog_metrics:[ \t]*$/u.test(value)) { removing = true; continue; }
+    if (removing && (/^[ \t]/u.test(value) || value === "")) continue;
+    removing = false;
+    existing += line;
+  }
+  if (existing && !existing.endsWith("\n")) existing += newline;
+  return `---${newline}${existing}${lines.join(newline)}${newline}---${closingNewline}${content.slice(match[0].length)}`;
+}
+
+// 압축·삭제로 재검증이 불가능한 경우 기존 블록을 그대로 유지한다.
+function previous_metrics(content, today) {
+  const [header] = document_body(content);
+  const metrics = header.match(/^worklog_metrics:[ \t]*\r?\n((?:[ \t][^\r\n]*(?:\r?\n|$))*)/mu)?.[1] ?? "";
+  const previous = new Map();
+  if (!/^  dates:\r?$/mu.test(metrics)) return previous;
+  for (const match of metrics.matchAll(/^    "(\d{4}-\d{2}-\d{2})":\r?\n((?:      [^\r\n]*(?:\r?\n|$))*)/gmu)) {
+    if (match[1] >= today) continue;
+    const lines = match[0].replace(/\r?\n$/u, "").split(/\r?\n/u);
+    const fields = [...match[2].matchAll(/^      ([a-z_]+): (null|true|false|0|[1-9][0-9]*)[ \t]*\r?$/gmu)];
+    const values = new Map(fields.map((field) => [field[1], JSON.parse(field[2])]));
+    const numbers = ["sessions", "input_messages", "input_message_bytes", "total_work_time_ms", "concurrent_work_time_ms"];
+    if (fields.length !== lines.length - 1 || values.size !== fields.length
+        || !numbers.every((name) => values.get(name) === null || Number.isSafeInteger(values.get(name)) && values.get(name) >= 0)
+        || ![true, false, null].includes(values.get("data_completeness"))) continue;
+    previous.set(match[1], { lines, values: Object.fromEntries(values) });
+  }
+  return previous;
+}
+
+function directory(path) {
+  try {
+    const stat = lstatSync(path);
+    if (!stat.isSymbolicLink() && stat.isDirectory()) return;
+  } catch (error) {
+    const sanitized = new Error("worklog 상위 경로는 실제 디렉터리여야 합니다");
+    sanitized.code = error.code;
+    throw sanitized;
+  }
+  throw new Error("worklog 상위 경로는 실제 디렉터리여야 합니다");
+}
+
+function key(branch, date) { return `${branch}\0${date}`; }
+
+/** 같은 세션의 중복·인접 실행을 먼저 합쳐 서로 다른 세션이 겹친 시간만 센다. */
+export function sessionTimes(bySession) {
+  const merged = [];
+  for (const intervals of bySession.values()) {
+    let last = null;
+    for (const [start, end] of intervals.toSorted((a, b) => a[0] - b[0])) {
+      if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+      else merged.push(last = [start, end]);
+    }
+  }
+  return work_time_ms(merged);
+}
+
+/** 과거 확정치는 유지하고, 미완성 값은 기존 수치가 하나도 줄지 않고 근거가 늘 때만 교체한다. */
+export function improves(previous, next) {
+  if (!previous) return true;
+  if (previous.data_completeness === true || next.data_completeness === null) return false;
+  let better = next.data_completeness === true;
+  for (const name of ["sessions", "input_messages", "input_message_bytes", "file_attachments", "total_work_time_ms", "concurrent_work_time_ms"]) {
+    const before = previous[name], after = next[name] ?? (name === "file_attachments" ? 0 : null);
+    if (Number.isSafeInteger(before) && (after === null || after < before)) return false;
+    if (after !== null && (before === null || after > (before ?? 0))) better = true;
+  }
+  return better;
+}
+
+/**
+ * 중앙 디렉터리의 열린 파일 기술자에 OS 잠금을 건 뒤 읽기부터 쓰기까지 직렬화한다.
+ * 획득 실패 시 쓰지 않으며 예외·프로세스 종료 시 기술자와 함께 잠금이 해제된다.
+ */
+export async function withWorklogLock(central, action) {
+  const dir = await open(central, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+  try {
+    const mac = process.platform === "darwin";
+    const status = await new Promise((resolve, reject) => {
+      const lock = spawn(mac ? "/usr/bin/lockf" : "/usr/bin/flock", [mac ? "-t" : "-w", "300", "3"],
+        { stdio: ["ignore", "ignore", "ignore", dir.fd] });
+      lock.once("error", reject);
+      lock.once("close", resolve);
+    });
+    if (status !== 0) throw new Error("worklog 갱신 잠금을 얻지 못했습니다. 원본을 보존했습니다");
+    return await action();
+  } finally { await dir.close(); }
+}
+
+/**
+ * 오늘·미기록·미완성 날짜의 세션·입력·실행 구간을 집계하고 확정치·본문·다른 frontmatter를 보존합니다.
+ * @param {string} repository 대상 Git 원본의 절대 경로
+ * @param {string} source_root 세션 JSONL과 읽기 전용 SQLite가 있는 경로
+ * @param {string} worklogs 중앙 저장소별 worklog 경로
+ * @param {object} [options={}] 내부 통합용 범위·근거 전달·쓰기 준비 옵션; 원천 근거는 파일에 저장하지 않음
+ * @returns {Promise<object>} 파일·날짜·완전성·읽기 오류 개수
+ * @throws {Error} 경로 경계, 입력 해독 또는 집계 중 동시 수정이 확인된 경우
+ */
+export async function collect(repository, source_root, worklogs, options = {}) {
+  source_root = resolve(source_root ?? join(homedir(), ".codex"));
+  worklogs = resolve(worklogs);
+  directory(dirname(worklogs));
+  try { directory(worklogs); }
+  catch (error) {
+    if (error.code === "ENOENT") return { files: 0, dates: 0 };
+    throw error;
+  }
+  worklogs = realpathSync(worklogs);
+  const run = () => collectScope(repository, source_root, worklogs, options);
+  // 통합 경로에서는 호출자가 이미 같은 중앙 잠금을 보유하고 쓰기도 담당한다.
+  return options.updates ? run() : withWorklogLock(dirname(worklogs), run);
+}
+
+async function collectScope(repository, source_root, worklogs, options) {
+  const documents = new Map();
+  const today = options.today ?? day(Date.now());
+  for (const name of readdirSync(worklogs).filter((item) => item.endsWith(".md")).sort()) {
+    const path = join(worklogs, name), stat = lstatSync(path);
+    if (stat.isSymbolicLink() || !stat.isFile()) throw new Error("worklog 경로는 실제 파일이어야 합니다");
+    const bytes = readFileSync(path), content = worklog_text(bytes), [, body] = document_body(content);
+    const branch = body.match(/^# Worklog: (.+)\r?\n/u);
+    const dates = [...new Set([...body.matchAll(/^## (\d{4}-\d{2}-\d{2}) /gmu)].map((match) => match[1]))].sort();
+    if (!branch || !dates.length) throw new Error("worklog H1과 날짜별 항목이 필요합니다");
+    documents.set(branch[1], { path, bytes, content, dates, previous: previous_metrics(content, today) });
+  }
+  if (!documents.size) return { files: 0, dates: 0 };
+  const allDates = [...new Set([...documents.values()].flatMap((document) => document.dates))].sort();
+  const hasUpdates = options.readEvidence || [...documents.values()].some((document) => document.dates.some((date) => document.previous.get(date)?.values.data_completeness !== true));
+  const lower = bounds(allDates[0])[0], upper = bounds(allDates.at(-1))[1];
+  const sessions = new Map(), diagnostics = { invalid_items: 0, database_errors: 0, jsonl_errors: 0 };
+  const worklogNames = new Map([...documents].map(([branch, document]) => [document.path.split(/[\\/]/u).at(-1), branch]));
+  if (hasUpdates) {
+    await database(source_root, repository, lower, upper, sessions, diagnostics, worklogNames, worklogs);
+    await jsonl(source_root, repository, lower, upper, sessions, diagnostics, worklogNames, worklogs);
+  }
+  const histories = new Map(), cells = new Map();
+  const unknownDates = new Set(), unknownCells = new Set(), seenTurns = new Set(), seenMessages = new Set();
+  function cellFor(branch, date) {
+    const id = key(branch, date);
+    if (!cells.has(id)) cells.set(id, { sessions: new Set(), messages: [], messageEvidence: new Map(), bySession: new Map(), time_observed: false, partial: false });
+    return cells.get(id);
+  }
+  for (const [sid, session] of sessions) {
+    if (!session.scoped) continue;
+    const turns = [...session.turns.values()].sort((a, b) => (a.start || 0) - (b.start || 0));
+    const observations = new Set(turns.flatMap((turn) => [...turn.observations.map(([, branch]) => branch), ...turn.targets]));
+    let active = session.origin_related;
+    let current = session.branch || (active && observations.size === 1 && !turns.some((turn) => turn.switched) ? [...observations][0] : null);
+    for (const turn of turns) {
+      const { start } = turn;
+      const end = turn.end ?? (turn.lastActivity > start ? turn.lastActivity : null);
+      if (start === null || start >= upper || (end || start) < lower || seenTurns.has(turn.id)) continue;
+      seenTurns.add(turn.id);
+      const observationsByTime = [...new Map(turn.observations.map(([stamp, branch]) => [JSON.stringify([stamp, branch]), [stamp, branch]])).values()]
+        .sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
+      const branches = observationsByTime.map(([, branch]) => branch), targets = turn.targets;
+      let checkout = null, checkoutBranches = new Set();
+      if (turn.worktrees.size === 1) {
+        const worktree = [...turn.worktrees][0];
+        if (!histories.has(worktree)) histories.set(worktree, checkout_history(worktree));
+        checkout = stable_checkout(histories.get(worktree), start, end);
+        checkoutBranches = checkout_candidates(histories.get(worktree), start, end);
+      }
+      if (turn.foreign_worktree && !turn.worktrees.size && !branches.length && !targets.size) {
+        active = false; current = null; continue;
+      }
+      active ||= turn.scoped;
+      if (!active || !session.origin_related && !turn.scoped) continue;
+      let selected = branches.length ? branches.at(-1) : current;
+      if (!branches.length || selected === UNRESOLVED_BRANCH) selected = targets.size === 1 ? [...targets][0] : checkout || selected;
+      if (branches.length) current = selected;
+      const messages = ["database", "item", "response", "legacy"].map((kind) => turn.messages.get(kind) ?? []).find((items) => items.length) ?? [];
+      const affected = new Set(messages.map(([, stamp]) => day(stamp || start)));
+      affected.add(day(start));
+      if (end !== null && end > start) {
+        for (let cursor = Math.max(start, lower); cursor < Math.min(end, upper); cursor = Math.min(end, bounds(day(cursor))[1])) affected.add(day(cursor));
+      }
+      const ambiguous = new Set(branches).size > 1 || !branches.length && targets.size > 1 || checkoutBranches.size > 1;
+      if (!documents.has(selected) || ambiguous) {
+        if (selected === null || selected === UNRESOLVED_BRANCH || ambiguous) {
+          if (!turn.scoped && !session.origin_native && !branches.length && !targets.size) continue;
+          const candidates = new Set([...branches, ...targets]);
+          if (checkoutBranches.size) {
+            candidates.delete(UNRESOLVED_BRANCH);
+            for (const branch of checkoutBranches) candidates.add(branch);
+          }
+          if ((ambiguous || checkoutBranches.size) && candidates.size && [...candidates].every(valid_branch)) {
+            for (const branch of candidates) for (const date of affected) unknownCells.add(key(branch, date));
+          } else {
+            for (const date of affected) unknownDates.add(date);
+          }
+        }
+        continue;
+      }
+      if (options.scope?.endsWith("-harness") && !turn.categories.has("harness")) continue;
+      for (const date of affected) {
+        if (!documents.get(selected).dates.includes(date)) continue;
+        const cell = cellFor(selected, date), [a, b] = bounds(date);
+        cell.sessions.add(sid);
+        cell.partial ||= turn.end === null || end < start || turn.uncertain || messages.some(([, , metrics]) => !metrics.known);
+        cell.time_observed ||= end !== null && end >= start;
+        if (!cell.bySession.has(sid)) cell.bySession.set(sid, []);
+        const intervals = cell.bySession.get(sid);
+        for (const [left, right] of active_intervals(start, end, turn.pauses)) {
+          if (Math.min(right, b) > Math.max(left, a)) intervals.push([Math.max(left, a), Math.min(right, b)]);
+        }
+      }
+      for (const [position, [mid, stamp, metrics]] of messages.entries()) {
+        const date = day(stamp || start);
+        if (!documents.get(selected).dates.includes(date)) continue;
+        const messageKey = mid ? JSON.stringify(["id", mid.replace(/^msg_/u, "")]) : JSON.stringify(["turn", turn.id, position]);
+        if (seenMessages.has(messageKey)) continue;
+        seenMessages.add(messageKey);
+        const cell = cellFor(selected, date);
+        cell.messages.push(metrics);
+        cell.messageEvidence.set(mid ? JSON.stringify(["id", mid.replace(/^msg_/u, "")]) : JSON.stringify(["turn", sid, turn.id, position]), metrics);
+      }
+    }
+  }
+  const counts = {}, updates = [];
+  for (const [branch, document] of documents) {
+    const lines = ["worklog_metrics:", "  timezone: Asia/Seoul", "  dates:"];
+    for (const date of document.dates) {
+      const previous = document.previous.get(date);
+      const cell = cellFor(branch, date), available = Boolean(cell.sessions.size);
+      const completeness = available ? !(cell.partial || unknownDates.has(date) || unknownCells.has(key(branch, date)) || Object.values(diagnostics).some(Boolean)) : null;
+      const values = {
+        sessions: available ? cell.sessions.size : null,
+        input_messages: available ? cell.messages.length : null,
+        input_message_bytes: available && cell.messages.every((message) => message.bytes !== null) ? cell.messages.reduce((sum, message) => sum + message.bytes, 0) : null,
+      };
+      const files = cell.messages.reduce((sum, message) => sum + message.file_attachments, 0);
+      if (files) values.file_attachments = files;
+      const [total, concurrent] = cell.time_observed ? sessionTimes(cell.bySession) : [null, null];
+      Object.assign(values, { total_work_time_ms: total, concurrent_work_time_ms: concurrent, data_completeness: completeness });
+      const keep = previous && (Object.values(diagnostics).some(Boolean) || !improves(previous.values, values));
+      const status = JSON.stringify(keep ? previous.values.data_completeness : completeness);
+      counts[status] = (counts[status] ?? 0) + 1;
+      cell.observed = values;
+      cell.selected = keep ? previous.values : values;
+      if (keep) lines.push(...previous.lines);
+      else lines.push(`    "${date}":`, ...Object.entries(values).map(([name, value]) => `      ${name}: ${JSON.stringify(value)}`));
+    }
+    if (document.dates.every((date) => document.previous.get(date)?.values === cells.get(key(branch, date)).selected)) continue;
+    const after = with_metrics(document.content, lines);
+    if (after !== document.content) updates.push({ path: document.path, before: document.bytes, after });
+  }
+  options.capture?.({ documents, cells, diagnostics });
+  if (options.updates) options.updates.push(...updates);
+  else for (const update of updates) {
+    if (lstatSync(update.path).isSymbolicLink() || !readFileSync(update.path).equals(update.before)) throw new Error("worklog가 갱신 중 변경되었습니다. 현재 내용을 보존했으므로 다시 실행하세요");
+    writeFileSync(update.path, update.after);
+  }
+  return { files: documents.size, dates: Object.values(counts).reduce((sum, count) => sum + count, 0), data_completeness: counts, diagnostics };
+}
+
+async function main(args) {
+  const options = {};
+  for (let i = 0; i < args.length; i += 2) {
+    if (!["--repository", "--worklogs", "--session-root"].includes(args[i]) || !args[i + 1]) throw new Error("사용법: node worklog-metadata.mjs --repository REPOSITORY --worklogs WORKLOGS [--session-root SESSION_ROOT]");
+    options[args[i]] = args[i + 1];
+  }
+  if (!options["--repository"] || !options["--worklogs"]) throw new Error("대상 저장소와 중앙 worklog 경로가 필요합니다");
+  const result = await collect(realpathSync(resolve(options["--repository"])), realpathSync(resolve(options["--session-root"] ?? join(homedir(), ".codex"))), resolve(options["--worklogs"]));
+  console.log(JSON.stringify(result));
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  main(process.argv.slice(2)).catch((error) => { console.error(error.message); process.exitCode = 1; });
+}
