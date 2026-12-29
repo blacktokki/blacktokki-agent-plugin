@@ -19,6 +19,12 @@ import { worklogFilename } from "./lib/worklog-lib.mjs";
 
 export { worklogFilename };
 
+// worklog_path와 작업 기록 링크 평가에 동일한 판단 기준을 제공한다.
+export const WORKLOG_LINK_GUIDANCE = [
+  "링크는 본문과 대상 문단의 뜻이 일치하고 표시명만으로 대상을 구별할 수 있을 때만 추가하세요. 기존 표시명을 재사용할 때도 같은 기준을 적용하세요.",
+  "일반 명사나 다른 기록에서 뜻이 달라지는 표현은 원문의 수식어까지 포함하세요. 원문을 바꿔야만 대상을 구별할 수 있다면 평문으로 두세요.",
+].join(" ");
+
 function assert(condition, message) {
   if (!condition) throw new Error(message);
 }

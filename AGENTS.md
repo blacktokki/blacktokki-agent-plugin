@@ -26,7 +26,7 @@
 2. 두 도구에 `workspace`로 세션 시작 폴더의 절대 경로를 지정한다. `repository`는 실제 수정한 작업 트리의 절대 경로나 `workspace` 기준 상대 경로이며 생략하면 `workspace`를 사용한다.
 3. `worklog_path`의 `path`에 에이전트가 직접 수정한 내용만 기록한 뒤 `worklog_check`로 기록의 유효성과 미커밋 소스의 누락을 함께 검사한다. 타인의 변경을 구분하고 기록 누락이나 검사 실패·생략 사유를 보고한다.
 ### 규칙과 평가 (`rules/`, `evals/`)
-1. 민감정보 분류는 `rules/redaction.json`, 의미 평가 분류는 `rules/evaluation-taxonomy.json`에서 관리한다. 가상 입력으로 재현한 사례를 `evals/cases/`에 두고 `scripts/evaluate-harness.mjs`로 검증·채점한다.
+1. 민감정보 분류는 `rules/redaction.json`, 평가 실패 분류와 허용하는 승격 대상은 `scripts/evaluate-harness.mjs`의 `TAXONOMY`에서 관리한다. [사례 저장 규칙](evals/README.md#사례-저장-규칙)에 따라 `evals/<대상>/<id>.md`에 한 사례씩 작성하고 `mode`로 채점과 수동 검토를 구분한다.
 
 ## 구현 원칙
 ### Node.js
@@ -149,7 +149,7 @@
 
 ## 완료 확인
 ### 공통 검사
-1. Git과 Node.js 24 환경에서 플러그인 루트로 이동한다. `node scripts/check-public-files.mjs`, `node --test scripts/__tests__/*.test.mjs`, `node scripts/evaluate-harness.mjs check`를 차례로 실행한다.
+1. Git과 Node.js 24 환경에서 플러그인 루트로 이동해 처음 준비하거나 잠금 파일이 바뀌면 `npm ci --ignore-scripts`로 개발 의존성을 설치한다. `node scripts/check-public-files.mjs`, `node --test scripts/__tests__/*.test.mjs`, `node scripts/evaluate-harness.mjs check`를 차례로 실행한다.
 2. 공개 CI는 테스트 전에 추적 파일과 무시하지 않는 새 파일의 경로와 본문에서 개인 키, 인증 정보, 이메일, IP와 사용자 홈 경로 등을 검사한다. 심볼릭 링크는 대상 문자열만 검사하며 과거 이력과 문맥에 의존하는 기밀은 별도로 검토한다.
 3. 로컬 사용처 검사어는 `../.blacktokki-agent-plugin/private-terms.txt` 또는 `PLUGIN_PRIVATE_TERMS`에 한 줄씩 두고 없으면 해당 검사를 건너뛴다. 비공개 검사어는 플러그인 밖에서 관리하고 공개 CI나 외부 기여자에게 제공하지 않는다.
 ### 설치와 스킬

@@ -9,7 +9,9 @@
 /CHANGELOG.md export-ignore
 /README.md export-ignore
 /evals export-ignore
-/rules/evaluation-taxonomy.json export-ignore
+/package.json export-ignore
+/package-lock.json export-ignore
 /scripts/__tests__ export-ignore
 /scripts/check-public-files.mjs export-ignore
 /scripts/evaluate-harness.mjs export-ignore
+/scripts/lib/evaluation-case.mjs export-ignore

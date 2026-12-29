@@ -44,7 +44,7 @@ function fixture(t) {
   // 로컬 기록이나 내려받은 외부 스킬을 임시 Git 원본에 복사하지 않는다.
   const names = ["make-weekly-summary", "open-code-review-custom", "review-work-approach"];
   for (const path of [".gitattributes", ".agents/plugins/marketplace.json", ".github", "AGENTS.md", "README.md", "docs/decisions", "evals",
-    "marketplace.json", "plugin.json", "mcp.json", "scripts", "rules", ...names.map((name) => "skills/" + name)]) {
+    "marketplace.json", "plugin.json", "mcp.json", "package.json", "package-lock.json", "scripts", "rules", ...names.map((name) => "skills/" + name)]) {
     cpSync(join(root, path), join(source, path), { recursive: true });
   }
   const data = join(source, ".agents/plugins", manifest.name, "data");
@@ -63,8 +63,8 @@ function fixture(t) {
 
 test("압축본은 개발 파일을 제외하고 기록 명령은 설치 경로와 작업공간을 분리한다", (t) => {
   const { installed, project, names, env } = fixture(t);
-  for (const path of [".github", "AGENTS.md", "README.md", "evals", "rules/evaluation-taxonomy.json", "scripts/__tests__",
-    "scripts/check-public-files.mjs", "scripts/evaluate-harness.mjs"]) {
+  for (const path of [".github", "AGENTS.md", "README.md", "evals", "scripts/__tests__",
+    "package.json", "package-lock.json", "scripts/lib/evaluation-case.mjs", "scripts/check-public-files.mjs", "scripts/evaluate-harness.mjs"]) {
     assert.equal(existsSync(join(installed, path)), false, path);
   }
   assert.deepEqual(readdirSync(join(installed, "skills")).sort(), names);

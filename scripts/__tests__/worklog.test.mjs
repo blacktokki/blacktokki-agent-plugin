@@ -187,7 +187,8 @@ test("명령 본문의 JSON은 도구 결과 인덱스로 승격하지 않고 �
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), "worklog-sqlite-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const path = join(root, "source ' ?.sqlite"), writer = new SqliteFixture(path);
+  const path = join(root, process.platform === "win32" ? "source ' #.sqlite" : "source ' ?.sqlite");
+  const writer = new SqliteFixture(path);
   writer.exec("CREATE TABLE records(value, integer_value, real_value)");
   writer.prepare("INSERT INTO records VALUES(?,?,?)").run("fixture", 5000n, 5000);
   writer.close();

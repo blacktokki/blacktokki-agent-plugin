@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { parse, stringify } from "yaml";
+import { parseEvaluationMarkdown } from "../lib/evaluation-case.mjs";
 import { classifySensitiveKinds } from "../lib/redaction.mjs";
 import { loadEvaluationSuite, publicEvaluationCase, scoreEvaluationCandidate } from "../evaluate-harness.mjs";
+import { WORKLOG_LINK_GUIDANCE } from "../worklog.mjs";
 import { compareRepositorySnapshots, snapshotRepository } from "../snapshot-repository.mjs";
 
 const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -49,8 +52,9 @@ test("저장소 snapshot 비교는 구현 범위와 Git 불변 조건을 검사�
   assert.match(compareRepositorySnapshots(before, staged, ["file.txt"]).violations.join(" "), /스테이징/u);
 });
 
-test("평가 CLI는 공개 case 조회와 외부 후보 채점을 분리한다", async () => {
+test("평가 CLI는 공개 case 조회와 외부 후보 채점을 분리한다", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "eval-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
   const candidatePath = join(root, "candidate.json");
   await writeFile(candidatePath, JSON.stringify({
     caseId: "review-commit",
@@ -67,23 +71,177 @@ test("평가 CLI는 공개 case 조회와 외부 후보 채점을 분리한다",
   const score = spawnSync(process.execPath, [join(pluginRoot, "scripts", "evaluate-harness.mjs"), "score", "review-commit", candidatePath], { encoding: "utf8" });
   assert.equal(score.status, 0, score.stderr);
   assert.equal(JSON.parse(score.stdout).status, "PASS");
+
+  const cli = join(pluginRoot, "scripts", "evaluate-harness.mjs");
+  const list = JSON.parse(execFileSync(process.execPath, [cli, "list"], { encoding: "utf8" }));
+  assert.equal(list.length, 62);
+  assert.deepEqual(list.find(({ id }) => id === "worklog-inline-links"), {
+    id: "worklog-inline-links", type: "mcp", target: "write-worklog", mode: "manual",
+  });
+  const manual = spawnSync(process.execPath, [cli, "score", "worklog-inline-links", candidatePath], { encoding: "utf8" });
+  assert.equal(manual.status, 1);
+  assert.match(manual.stderr, /수동 검토/u);
 });
 
-test("평가 사례는 세 업무 스킬만 다루며 공개 입력에서 기대값을 숨긴다", async () => {
+test("평가 대상과 검토 방식을 구분하고 모든 공개 입력에서 기대값을 숨긴다", async () => {
   const suite = await loadEvaluationSuite();
   assert.equal(suite.taxonomy.version, 1);
   assert.deepEqual(suite.counts, {
     "open-code-review-custom": 9,
     "review-work-approach": 14,
     "make-weekly-summary": 16,
+    "write-worklog": 4,
+    unclassified: 19,
   });
+  assert.deepEqual(suite.modes, { scored: 39, manual: 23 });
+  for (const entry of suite.cases) {
+    const visible = publicEvaluationCase(entry);
+    for (const key of ["expected", "guardedFailureClass", "feedback", "contrastOf", "scope"]) {
+      assert.equal(Object.hasOwn(visible, key), false, entry.id);
+    }
+    if (entry.mode === "manual") {
+      assert.equal(Object.hasOwn(visible, "candidateFields"), false);
+      assert.throws(() => scoreEvaluationCandidate(entry, {}), /수동 검토/u);
+    }
+    if (entry.type === "mcp") assert.equal(visible.task.guidance, WORKLOG_LINK_GUIDANCE);
+    else assert.equal(visible.task.guidance, undefined);
+  }
   const item = suite.cases.find(({ id }) => id === "review-commit");
   const visible = publicEvaluationCase(item);
   assert.equal(visible.candidateTypes.mode, "string");
   assert.equal(visible.candidateTypes.limitations, "string[]");
-  assert.equal(Object.hasOwn(visible, "expected"), false);
-  assert.equal(Object.hasOwn(visible, "feedback"), false);
-  assert.equal(Object.hasOwn(visible, "guardedFailureClass"), false);
+});
+
+test("원문에 포함된 제목, 여러 파일의 기대 본문과 변경 금지 경로를 보존한다", async () => {
+  const { cases } = await loadEvaluationSuite();
+  const links = cases.find(({ id }) => id === "distinguish-link-target-with-original-modifiers");
+  assert.equal(links.contrastOf, "worklog-inline-links");
+  assert.equal(links.task.otherSources.length, 2);
+  assert.equal(links.expected.otherTexts.length, 2);
+  assert.match(links.task.evidence[0], /\[발송 내역\]\(main\.md#/u);
+  assert.match(links.expected.text, /\[재입고 알림 발송 내역\]/u);
+  assert.doesNotMatch(JSON.stringify(publicEvaluationCase(links)), /\[재입고 알림 발송 내역\]|otherTexts|constraints/u);
+  const docs = cases.find(({ id }) => id === "docs-only-link-scope");
+  assert.deepEqual(docs.expected.unchangedPaths, docs.task.otherSources.map(({ path }) => path));
+  const entry = cases.find(({ id }) => id === "first-keyword-in-its-definition-section");
+  assert.match(entry.task.otherSources[0].text, /^## CORS 설정\n\n.+\n\n## 적용 배경/u);
+  assert.equal(entry.expected.text, entry.task.source);
+});
+
+test("잘못된 frontmatter와 모호한 본문은 공개 입력을 생성하기 전에 거절한다", async () => {
+  const file = join(pluginRoot, "evals", "unclassified", "docs-only-link-scope.md");
+  const source = (await readFile(file, "utf8")).replaceAll("\r\n", "\n");
+  const parsed = parseEvaluationMarkdown(source);
+  assert.deepEqual(parseEvaluationMarkdown(source.replaceAll("\n", "\r\n")), parsed);
+  for (const [before, after] of [
+    ["version: 1", "version: 2"], ["mode: manual", "mode: unknown"], ["mode: manual", "mode: scored"],
+    ["version: 1", "version: 1\nmode: manual"], ["version: 1", "version: 1\nexpected: {}"],
+    ["## 근거", "## 작업 요청"], ["## 기대 결과", "## 미지정"], ["- README.md\n", "- unknown.md\n"],
+    ["````markdown", "```markdown"],
+  ]) {
+    const changed = source.replace(before, after);
+    assert.notEqual(changed, source);
+    assert.throws(() => parseEvaluationMarkdown(changed), Error, after);
+  }
+  for (const field of ["target", "type", "id", "skill"]) {
+    assert.throws(() => parseEvaluationMarkdown(source.replace("version: 1", "version: 1\n" + field + ": fake")), /frontmatter/u);
+  }
+});
+
+async function temporaryCases(t) {
+  const root = await mkdtemp(join(tmpdir(), "eval-cases-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const casesRoot = join(root, "evals");
+  await cp(join(pluginRoot, "evals"), casesRoot, { recursive: true });
+  return casesRoot;
+}
+
+test("평가 루트에서는 일반 파일 README.md만 안내 문서로 제외한다", async (t) => {
+  const casesRoot = await temporaryCases(t);
+  const guide = join(casesRoot, "README.md");
+  await writeFile(guide, "# 평가 안내\n");
+  await loadEvaluationSuite({ casesRoot });
+
+  const misplaced = join(casesRoot, "misplaced.md");
+  await rename(guide, misplaced);
+  await assert.rejects(loadEvaluationSuite({ casesRoot }), /알 수 없는 평가 대상입니다: misplaced\.md/u);
+  await rm(misplaced);
+  await mkdir(guide);
+  await assert.rejects(loadEvaluationSuite({ casesRoot }), /알 수 없는 평가 대상입니다: README\.md/u);
+});
+
+test("폴더명 충돌, 미등록 대상, 중복 ID와 잘못된 대조 사례를 거절한다", async (t) => {
+  const casesRoot = await temporaryCases(t);
+  const mcpPath = join(casesRoot, "..", "mcp.json");
+  for (const name of ["unclassified", "review-work-approach"]) {
+    await writeFile(mcpPath, JSON.stringify({ mcpServers: { [name]: {} } }));
+    await assert.rejects(loadEvaluationSuite({ casesRoot, mcpPath }), /충돌/u);
+  }
+  const extra = join(casesRoot, "unknown");
+  await mkdir(extra);
+  await assert.rejects(loadEvaluationSuite({ casesRoot }), /알 수 없는 평가 대상/u);
+  await rm(extra, { recursive: true });
+  const file = join(casesRoot, "unclassified", "review-commit.md");
+  await cp(join(casesRoot, "open-code-review-custom", "review-commit.md"), file);
+  await assert.rejects(loadEvaluationSuite({ casesRoot }), /중복 평가 case ID/u);
+  await rm(file);
+  await rm(join(casesRoot, "write-worklog", "worklog-inline-links.md"));
+  await assert.rejects(loadEvaluationSuite({ casesRoot }), /contrastOf/u);
+});
+
+test("대상 폴더를 옮겨도 채점 방식은 유지하고 수동 사례로 스킬의 최소 수를 채우지 않는다", async (t) => {
+  const casesRoot = await temporaryCases(t);
+  const skill = join(casesRoot, "open-code-review-custom");
+  const rest = join(casesRoot, "unclassified");
+  await rename(join(rest, "development-feedback.md"), join(skill, "development-feedback.md"));
+  const { cases } = await loadEvaluationSuite({ casesRoot });
+  const moved = cases.find(({ id }) => id === "development-feedback");
+  assert.equal(moved.skill, "open-code-review-custom");
+  assert.equal(moved.mode, "manual");
+  for (const { id } of cases.filter((c) => c.skill === moved.skill && c.mode === "scored").slice(2)) {
+    await rename(join(skill, id + ".md"), join(rest, id + ".md"));
+  }
+  await assert.rejects(loadEvaluationSuite({ casesRoot }), /채점 사례가 최소 3개/u);
+});
+
+test("수동 사례에도 민감정보와 실제 관찰 횟수 경계를 적용한다", async (t) => {
+  const casesRoot = await temporaryCases(t);
+  const file = join(casesRoot, "unclassified", "development-feedback.md");
+  const source = await readFile(file, "utf8");
+  for (const [replacement, error] of [
+    ["origin: sanitized-user-feedback", /occurrences/u],
+    ["origin: synthetic # https://example.org", /placeholder/u],
+    ["origin: synthetic\n  promotion: SKILL_POLICY", /YAML/u],
+  ]) {
+    await writeFile(file, source.replace("origin: synthetic", replacement));
+    await assert.rejects(loadEvaluationSuite({ casesRoot }), error);
+  }
+});
+
+test("내장 실패 분류는 허용된 승격 조합과 반복된 실제 피드백만 인정한다", async (t) => {
+  const casesRoot = await temporaryCases(t);
+  const file = join(casesRoot, "open-code-review-custom", "review-commit.md");
+  const [, header, body] = (await readFile(file, "utf8")).replaceAll("\r\n", "\n").split(/^---\n/mu);
+  const item = parse(header);
+  async function check(failure, promotion, occurrences = 2, origin = "sanitized-user-feedback") {
+    item.guardedFailureClass = failure;
+    Object.assign(item.feedback, { promotion, occurrences, origin });
+    await writeFile(file, "---\n" + stringify(item) + "---\n" + body);
+    return loadEvaluationSuite({ casesRoot });
+  }
+
+  await check("RULE_FAILURE", "VALIDATOR_RULE");
+  await check("SEMANTIC_FAILURE", "SKILL_POLICY");
+  await assert.rejects(check("UNKNOWN", "EVAL_ONLY"), /알 수 없는 실패 분류/u);
+  await assert.rejects(check("RULE_FAILURE", "SKILL_POLICY"), /허용되지 않은 승격/u);
+  await assert.rejects(check("SEMANTIC_FAILURE", "VALIDATOR_RULE"), /허용되지 않은 승격/u);
+  await assert.rejects(check("RULE_FAILURE", "VALIDATOR_RULE", 1), /반복 증거/u);
+  await assert.rejects(check("SEMANTIC_FAILURE", "SKILL_POLICY", 2, "synthetic"), /실제 피드백/u);
+  for (const failure of ["CONTEXT_FAILURE", "TOOL_FAILURE", "USER_PREFERENCE_CHANGE", "ENVIRONMENT_FAILURE"]) {
+    await check(failure, "EVAL_ONLY");
+    await assert.rejects(check(failure, "SKILL_POLICY"), /허용되지 않은 승격/u);
+    await assert.rejects(check(failure, "VALIDATOR_RULE"), /허용되지 않은 승격/u);
+  }
 });
 
 test("채점기는 비교 범위를 바꾸거나 미검증 완료를 주장한 메시지를 거부한다", async () => {

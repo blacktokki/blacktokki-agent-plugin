@@ -9,16 +9,12 @@ import { readFile, readdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { parseEvaluationMarkdown } from "./lib/evaluation-case.mjs";
+import { WORKLOG_LINK_GUIDANCE } from "./worklog.mjs";
 import { classifySensitiveKinds } from "./lib/redaction.mjs";
 
 const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const defaultTaxonomyPath = join(pluginRoot, "rules", "evaluation-taxonomy.json");
-const defaultCasesRoot = join(pluginRoot, "evals", "cases");
-const SKILLS = new Set([
-  "open-code-review-custom",
-  "review-work-approach",
-  "make-weekly-summary",
-]);
+const defaultCasesRoot = join(pluginRoot, "evals");
 const ORIGINS = new Set(["synthetic", "sanitized-user-feedback"]);
 const ASSERTION_TYPES = new Set(["equals", "includes", "contains", "excludes"]);
 const MINIMUM_CASES = new Map([
@@ -26,6 +22,41 @@ const MINIMUM_CASES = new Map([
   ["review-work-approach", 3],
   ["make-weekly-summary", 5],
 ]);
+
+const TAXONOMY = {
+  version: 1,
+  failureClasses: {
+    RULE_FAILURE: {
+      description: "경로, 형식, 허용 값, 파일 수처럼 결정적으로 검사할 수 있는 규칙 위반",
+      promotionTargets: ["EVAL_ONLY", "VALIDATOR_RULE"],
+    },
+    SEMANTIC_FAILURE: {
+      description: "근거 연결, 범위 판단, 반영 여부처럼 문맥 해석이 잘못된 실패",
+      promotionTargets: ["EVAL_ONLY", "SKILL_POLICY"],
+    },
+    CONTEXT_FAILURE: {
+      description: "판단에 필요한 소스, 대화, 브랜치 또는 외부 업무 문맥이 부족한 실패",
+      promotionTargets: ["EVAL_ONLY"],
+    },
+    TOOL_FAILURE: {
+      description: "필요한 읽기 도구가 없거나 도구 호출이 실패한 경우",
+      promotionTargets: ["EVAL_ONLY"],
+    },
+    USER_PREFERENCE_CHANGE: {
+      description: "기존 결과의 오류가 아니라 사용자가 선호나 요구를 바꾼 경우",
+      promotionTargets: ["EVAL_ONLY"],
+    },
+    ENVIRONMENT_FAILURE: {
+      description: "권한, 런타임, 저장소 상태 또는 외부 서비스 상태 때문에 수행할 수 없는 경우",
+      promotionTargets: ["EVAL_ONLY"],
+    },
+  },
+  promotionTargets: {
+    EVAL_ONLY: "재현 fixture로만 유지한다.",
+    SKILL_POLICY: "반복된 의미 실패를 해당 스킬 지시문 또는 정책에 반영한다.",
+    VALIDATOR_RULE: "결정적으로 판정 가능한 반복 규칙을 검증 규칙이나 검증 코드에 반영한다.",
+  },
+};
 
 /**
  * JSON 파일을 읽고 파싱한다.
@@ -126,7 +157,7 @@ function validateExpected(expected, caseId) {
  * fixture 전문에서 결정적 민감정보와 실제 URL 유입을 차단한다.
  * 식별자와 문맥 안전성은 이 검사와 별도로 사람이 검토해야 한다.
  *
- * @param {Record<string, unknown>} evaluationCase 검사할 fixture
+ * @param {Record<string, unknown>|string} evaluationCase 검사할 fixture 또는 문서 원문
  * @param {string} caseId 평가 case ID
  * @returns {void}
  * @throws {Error} 차단 민감정보 또는 example.invalid가 아닌 URL이 있을 때
@@ -146,26 +177,34 @@ function validateFixtureSanitization(evaluationCase, caseId) {
  *
  * @param {unknown} evaluationCase 평가 fixture
  * @param {Record<string, unknown>} taxonomy 검증된 분류 규칙
- * @param {string} declaredSkill fixture 파일이 선언한 스킬
  * @returns {void}
  * @throws {Error} fixture가 규칙을 위반할 때
  */
-function validateEvaluationCase(evaluationCase, taxonomy, declaredSkill) {
-  assertValid(isRecord(evaluationCase), `${declaredSkill}의 case는 객체여야 합니다.`);
-  const caseId = String(evaluationCase.id ?? "(unknown)");
+function validateEvaluationCase(evaluationCase, taxonomy) {
+  const { id: caseId, mode, task } = evaluationCase;
   validateFixtureSanitization(evaluationCase, caseId);
   assertValid(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(caseId), `잘못된 평가 case ID입니다: ${caseId}`);
-  assertValid(evaluationCase.skill === declaredSkill, `${caseId}.skill이 파일 선언과 다릅니다.`);
   assertValid(Object.hasOwn(taxonomy.failureClasses, evaluationCase.guardedFailureClass), `${caseId}의 알 수 없는 실패 분류입니다.`);
   assertValid(isRecord(evaluationCase.task), `${caseId}.task가 필요합니다.`);
   assertValid(typeof evaluationCase.task.title === "string" && evaluationCase.task.title.length > 0, `${caseId}.task.title이 필요합니다.`);
   assertValid(typeof evaluationCase.task.instruction === "string" && evaluationCase.task.instruction.length > 0, `${caseId}.task.instruction이 필요합니다.`);
-  validateExpected(evaluationCase.expected, caseId);
+  if (mode === "scored") validateExpected(evaluationCase.expected, caseId);
+  if (evaluationCase.scope !== undefined) {
+    assertValid(typeof evaluationCase.scope === "string" && evaluationCase.scope.trim(), `${caseId}.scope가 잘못됐습니다.`);
+  }
+  if (task.resultVocabulary !== undefined) {
+    assertValid(isRecord(task.resultVocabulary), `${caseId}.resultVocabulary가 잘못됐습니다.`);
+    for (const [key, values] of Object.entries(task.resultVocabulary)) {
+      assertValid(Array.isArray(values), `${caseId}.resultVocabulary.${key}는 배열이어야 합니다.`);
+      validateComparableValue(values, `${caseId}.resultVocabulary.${key}`);
+    }
+  }
 
   const feedback = evaluationCase.feedback;
   assertValid(isRecord(feedback), `${caseId}.feedback이 필요합니다.`);
   assertValid(ORIGINS.has(feedback.origin), `${caseId}.feedback.origin이 잘못됐습니다.`);
-  assertValid(Number.isInteger(feedback.occurrences) && feedback.occurrences >= 1, `${caseId}.feedback.occurrences는 1 이상의 정수여야 합니다.`);
+  const minimum = mode === "manual" && feedback.origin === "synthetic" && feedback.promotion === "EVAL_ONLY" ? 0 : 1;
+  assertValid(Number.isInteger(feedback.occurrences) && feedback.occurrences >= minimum, `${caseId}.feedback.occurrences는 ${minimum} 이상의 정수여야 합니다.`);
   assertValid(typeof feedback.rationale === "string" && feedback.rationale.length > 0, `${caseId}.feedback.rationale이 필요합니다.`);
 
   const failureDefinition = taxonomy.failureClasses[evaluationCase.guardedFailureClass];
@@ -177,48 +216,92 @@ function validateEvaluationCase(evaluationCase, taxonomy, declaredSkill) {
 }
 
 /**
- * 분류 규칙과 모든 평가 fixture를 로드하고 구조·최소 커버리지를 검사한다.
- *
- * @param {{taxonomyPath?: string, casesRoot?: string}} [options] 사용자 지정 입력 경로
- * @returns {Promise<{taxonomy: Record<string, unknown>, cases: Array<Record<string, unknown>>, counts: Record<string, number>}>} 검증된 suite
- * @throws {Error} 규칙, fixture 또는 최소 커버리지가 잘못됐을 때
+ * 내장 스킬 목록과 MCP 등록 이름으로 평가 대상을 구분한다.
+ * @param {string} mcpPath MCP 설정 파일 경로
+ * @returns {Promise<Map<string, string>>} 대상 이름별 유형
+ * @throws {Error} 등록 이름이 충돌하거나 설정이 잘못됐을 때
  */
-export async function loadEvaluationSuite({ taxonomyPath = defaultTaxonomyPath, casesRoot = defaultCasesRoot } = {}) {
-  const taxonomy = await readJson(taxonomyPath);
-  validateTaxonomy(taxonomy);
-  const names = (await readdir(casesRoot)).filter((name) => name.endsWith(".json")).sort();
-  assertValid(names.length > 0, "평가 fixture가 없습니다.");
+async function evaluationTargets(mcpPath) {
+  const { mcpServers } = await readJson(mcpPath);
+  assertValid(isRecord(mcpServers), "mcp.json에 mcpServers가 필요합니다.");
+  const targets = new Map([["unclassified", "unclassified"]]);
+  for (const [type, names] of [["skill", MINIMUM_CASES.keys()], ["mcp", Object.keys(mcpServers)]]) {
+    for (const name of names) {
+      assertValid(!targets.has(name), `평가 대상 이름이 충돌합니다: ${name}`);
+      targets.set(name, type);
+    }
+  }
+  return targets;
+}
 
+/**
+ * 대상별 Markdown을 읽고 공통 구조와 스킬별 채점 사례의 최소 수를 검사한다.
+ * @param {{casesRoot?: string, mcpPath?: string}} [options] 평가 사례 폴더와 MCP 설정 경로
+ * @returns {Promise<object>} 분류 규칙, 평가 사례와 대상별·방식별 수
+ * @throws {Error} 대상, 문서 형식, 중복 ID 또는 최소 사례 수가 잘못됐을 때
+ */
+export async function loadEvaluationSuite({ casesRoot = defaultCasesRoot, mcpPath = join(pluginRoot, "mcp.json") } = {}) {
+  validateTaxonomy(TAXONOMY);
+  const targets = await evaluationTargets(mcpPath);
   const cases = [];
   const ids = new Set();
-  for (const name of names) {
-    const collection = await readJson(join(casesRoot, name));
-    assertValid(isRecord(collection) && collection.version === 1, `${name}의 지원하지 않는 fixture 버전입니다.`);
-    assertValid(SKILLS.has(collection.skill), `${name}의 알 수 없는 스킬입니다: ${collection.skill}`);
-    assertValid(Array.isArray(collection.cases), `${name}.cases가 필요합니다.`);
-    if (collection.cases.length === 0) continue;
-    for (const evaluationCase of collection.cases) {
-      validateEvaluationCase(evaluationCase, taxonomy, collection.skill);
-      assertValid(!ids.has(evaluationCase.id), `중복 평가 case ID입니다: ${evaluationCase.id}`);
-      ids.add(evaluationCase.id);
-      cases.push(evaluationCase);
+  const counts = Object.fromEntries([...targets.keys()].map((name) => [name, 0]));
+  const modes = { scored: 0, manual: 0 };
+  const byName = (a, b) => a.name.localeCompare(b.name, "en");
+  for (const folder of (await readdir(casesRoot, { withFileTypes: true })).sort(byName)) {
+    if (folder.isFile() && folder.name === "README.md") continue;
+    const target = folder.name;
+    const type = targets.get(target);
+    assertValid(folder.isDirectory() && type, `알 수 없는 평가 대상입니다: ${target}`);
+    const directory = join(casesRoot, target);
+    for (const file of (await readdir(directory, { withFileTypes: true })).sort(byName)) {
+      assertValid(file.isFile() && file.name.endsWith(".md"), `평가 사례는 Markdown 파일이어야 합니다: ${target}/${file.name}`);
+      const id = file.name.slice(0, -3);
+      assertValid(!ids.has(id), `중복 평가 case ID입니다: ${id}`);
+      const source = await readFile(join(directory, file.name), "utf8");
+      try {
+        validateFixtureSanitization(source, id);
+        const item = { id, target, type, ...parseEvaluationMarkdown(source) };
+        if (type === "skill") item.skill = target;
+        if (target === "write-worklog" && item.scope === "shared-docs") item.task.guidance = WORKLOG_LINK_GUIDANCE;
+        validateEvaluationCase(item, TAXONOMY);
+        if (item.mode === "scored") publicEvaluationCase(item);
+        cases.push(item);
+        ids.add(id);
+        counts[target]++;
+        modes[item.mode]++;
+      } catch (error) {
+        throw new Error(`${target}/${file.name}: ${error.message}`, { cause: error });
+      }
     }
   }
 
-  const counts = Object.fromEntries([...SKILLS].map((skill) => [skill, cases.filter((item) => item.skill === skill).length]));
-  for (const [skill, minimum] of MINIMUM_CASES) {
-    assertValid(counts[skill] >= minimum, `${skill} fixture가 최소 ${minimum}개 필요합니다.`);
+  for (const item of cases) {
+    if (item.contrastOf !== undefined) {
+      assertValid(ids.has(item.contrastOf) && item.contrastOf !== item.id, `${item.id}의 contrastOf가 잘못됐습니다.`);
+    }
   }
-  return { taxonomy, cases, counts };
+  for (const [skill, minimum] of MINIMUM_CASES) {
+    const scored = cases.filter((item) => item.skill === skill && item.mode === "scored");
+    assertValid(scored.length >= minimum, `${skill} 채점 사례가 최소 ${minimum}개 필요합니다.`);
+  }
+  return { taxonomy: structuredClone(TAXONOMY), cases, counts, modes };
+}
+
+function publicTarget({ type, target, skill }) {
+  return type === "skill" ? { skill } : { type, target };
 }
 
 /**
  * 외부 실행기에 제공할 때 정답과 피드백 이력을 제외한 공개 case를 만든다.
  *
  * @param {Record<string, unknown>} evaluationCase 검증된 fixture
- * @returns {{id: unknown, skill: unknown, task: unknown, candidateFields: string[], candidateTypes: Record<string, "string"|"string[]">}} 공개 입력
+ * @returns {object} 공개 입력과 채점 사례의 후보 필드 및 자료형
  */
 export function publicEvaluationCase(evaluationCase) {
+  if (evaluationCase.mode === "manual") {
+    return { id: evaluationCase.id, ...publicTarget(evaluationCase), mode: "manual", task: evaluationCase.task };
+  }
   const candidateFields = new Set(["caseId"]);
   const candidateTypes = { caseId: "string" };
   for (const assertion of Object.values(evaluationCase.expected)) {
@@ -231,7 +314,7 @@ export function publicEvaluationCase(evaluationCase) {
   }
   return {
     id: evaluationCase.id,
-    skill: evaluationCase.skill,
+    ...publicTarget(evaluationCase),
     task: evaluationCase.task,
     candidateFields: [...candidateFields],
     candidateTypes,
@@ -249,14 +332,20 @@ function searchableValue(value) {
   return typeof value === "string" ? value : "";
 }
 
+function assertScored(item) {
+  assertValid(item.mode === "scored", `${item.id}은 수동 검토 사례이므로 score로 채점할 수 없습니다.`);
+}
+
 /**
  * 검증된 fixture 하나에 대해 정규화 후보 결과를 채점한다.
  *
  * @param {Record<string, unknown>} evaluationCase 검증된 fixture
  * @param {unknown} candidate 외부 실행기가 생성한 JSON 객체
- * @returns {{status: "PASS"|"FAIL", caseId: unknown, skill: unknown, guardedFailureClass: unknown, violations: string[]}} 채점 결과
+ * @returns {object} 평가 대상, 성공 여부, 실패 분류와 위반 항목
+ * @throws {Error} 수동 검토 사례를 채점할 때
  */
 export function scoreEvaluationCandidate(evaluationCase, candidate) {
+  assertScored(evaluationCase);
   const violations = [];
   if (!isRecord(candidate)) {
     violations.push("후보 결과는 JSON 객체여야 합니다.");
@@ -292,7 +381,7 @@ export function scoreEvaluationCandidate(evaluationCase, candidate) {
   return {
     status: violations.length === 0 ? "PASS" : "FAIL",
     caseId: evaluationCase.id,
-    skill: evaluationCase.skill,
+    ...publicTarget(evaluationCase),
     guardedFailureClass: evaluationCase.guardedFailureClass,
     violations,
   };
@@ -333,11 +422,11 @@ async function main(argv) {
   const [command = "check", caseId, candidatePath] = argv;
   const suite = await loadEvaluationSuite();
   if (command === "check") {
-    printJson({ status: "OK", version: suite.taxonomy.version, caseCount: suite.cases.length, counts: suite.counts });
+    printJson({ status: "OK", version: suite.taxonomy.version, caseCount: suite.cases.length, counts: suite.counts, modes: suite.modes });
     return;
   }
   if (command === "list") {
-    printJson(suite.cases.map(({ id, skill }) => ({ id, skill })));
+    printJson(suite.cases.map(({ id, target, type, skill, mode }) => ({ id, target, type, skill, mode })));
     return;
   }
   assertValid(typeof caseId === "string" && caseId.length > 0, `${command} 명령에는 case ID가 필요합니다.`);
@@ -347,6 +436,7 @@ async function main(argv) {
     return;
   }
   if (command === "score") {
+    assertScored(evaluationCase);
     assertValid(typeof candidatePath === "string" && candidatePath.length > 0, "score 명령에는 후보 JSON 경로가 필요합니다.");
     const result = scoreEvaluationCandidate(evaluationCase, await readJson(candidatePath));
     printJson(result);

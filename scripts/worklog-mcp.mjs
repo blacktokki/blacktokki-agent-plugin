@@ -7,7 +7,7 @@ import { dirname, isAbsolute, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import manifest from "../plugin.json" with { type: "json" };
 import { unprotectedDataPaths } from "./lib/project-data.mjs";
-import { worklogTarget, checkWorklogCoverage } from "./worklog.mjs";
+import { WORKLOG_LINK_GUIDANCE, worklogTarget, checkWorklogCoverage } from "./worklog.mjs";
 
 const versions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const instructions = "소스·테스트·스크립트를 직접 수정하면 완료 전에 각 저장소에서 worklog_path로 경로와 양식을 확인하고 이번 변경과 검증 결과를 기록하세요. " +
@@ -39,8 +39,7 @@ function pathWithTemplate(repository, branch, workspace) {
       "unprotectedPaths에 표시된 폴더가 작업 트리 루트이거나 상위 저장소를 포함해 이미 추적 중인 파일이 있으면 작성을 중단해 알리세요. 제외 규칙만 빠졌다면 보완하고 다시 조회하세요.",
       "새 파일에만 header를 쓰고 기존 본문과 지표를 보존하세요. entryTemplate의 예시를 실제 날짜와 내용으로 바꿔 항목을 추가하거나 진행 중인 항목을 갱신하세요.",
       "직접 수정한 파일마다 상대 경로를 백틱으로 감싸세요. 개인정보와 비밀은 제외하세요. 타인의 변경은 기록하지 말고 검사 결과와 구분해 보고하세요.",
-      "링크는 본문과 대상 문단의 뜻이 일치하고 표시명만으로 대상을 구별할 수 있을 때만 추가하세요. 기존 표시명을 재사용할 때도 같은 기준을 적용하세요.",
-      "일반 명사나 다른 기록에서 뜻이 달라지는 표현은 원문의 수식어까지 포함하세요. 원문을 바꿔야만 대상을 구별할 수 있다면 평문으로 두세요.",
+      WORKLOG_LINK_GUIDANCE,
     ].join(" "),
   };
 }

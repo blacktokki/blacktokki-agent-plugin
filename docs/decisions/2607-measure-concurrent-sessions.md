@@ -29,7 +29,7 @@ date: 2026-12-24
 - `scripts/worklog-metadata.mjs`와 `scripts/worklog-integration.mjs`에서 세션별 합집합과 과거 지표 보존 검사를 공유한다. macOS에서는 `/usr/bin/lockf`, Linux에서는 `/usr/bin/flock`으로 중앙 디렉터리를 잠근다. Windows에서는 실제 디렉터리 경로로 이름을 정한 파이프를 한 프로세스만 열어 갱신 순서를 보장한다.
 - [저장소별 기록 폴더](2604-centralize-local-worklogs.md#implementation-plan)를 Git 원본에 직접 연결하면 같은 Markdown을 갱신하는 두 작업이 겹치지 않도록 작업공간과 원본의 기록 루트를 실경로 순으로 잠근다. 각 잠금을 300초 안에 얻지 못하거나 공유 경로가 바뀌면 갱신하지 않는다.
 - 서로 다른 브랜치 파일이 둘 이상이고 시간을 관측한 날에는 브랜치별 `dates`와 구분해 `workspace_totals`에 통합 수치를 한 번만 저장한다. 예를 들어 30분씩 실행된 세 세션이 10분 간격으로 시작했다면 세 작업에서 관측한 총시간은 50분이고 동시 시간은 30분이다. 해당 날짜의 `task_count`는 서로 다른 브랜치 파일명의 수다.
-- `skills/make-weekly-summary/SKILL.md`와 `evals/cases/make-weekly-summary.json`에서 날짜별·브랜치별 출처와 옛 방식의 표시 기준을 맞춘다.
+- `skills/make-weekly-summary/SKILL.md`와 `evals/make-weekly-summary/`에서 날짜별·브랜치별 출처와 옛 방식의 표시 기준을 맞춘다.
 
 ### Verification
 

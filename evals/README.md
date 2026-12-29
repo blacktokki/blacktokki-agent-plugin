@@ -1,34 +1,53 @@
 # Blacktokki Agent Plugin 평가
 
-내장 스킬 세 개의 판단을 가상의 프로젝트 상황에서 검토한다. 각 사례에는 작업 요청과 필요한 코드·테스트·기록의 요지만 둔다. 실제 대화, 개인 식별정보와 내부 URL을 저장하지 않는다. 평가 도구는 입력을 제공하고 후보를 채점한다. 모델은 직접 실행하지 않는다.
+내장 스킬, 작업 기록 MCP 지침과 공통 개발 지침을 가상의 프로젝트 상황에서 검토한다. 평가 도구는 사례의 입력을 제공하고 외부에서 작성한 후보를 채점한다. 모델을 직접 실행하거나 대화와 평가 로그를 저장하지 않는다.
 
 ## 실행 방법
 
-Git과 Node.js 24가 있는 환경에서 플러그인 루트를 기준으로 실행한다. [플러그인 검증 절차](../AGENTS.md#완료-확인)에서 실행하는 `check`는 사례 구조, 필수 조건, 스킬별 최소 사례 수와 민감정보를 검사한다.
+Git과 Node.js 24 환경에서 플러그인 루트로 이동한다. 처음 개발 환경을 준비하거나 잠금 파일이 바뀌면 `npm ci --ignore-scripts`로 YAML 파서를 설치한다.
 
 ```sh
 node scripts/evaluate-harness.mjs check
 node scripts/evaluate-harness.mjs list
 node scripts/evaluate-harness.mjs show week-uncommitted-not-deployed
+node scripts/evaluate-harness.mjs show worklog-inline-links
 ```
 
-스킬의 판단을 바꿨다면 같은 입력에서 실제 응답을 확인한다.
-
-1. `list`에서 변경과 관련된 사례를 고른다. `show`는 기대 결과, 피드백과 실패 분류를 숨기고 `task`, `candidateFields`와 `candidateTypes`를 보여 준다.
-2. 독립 검토자에게 해당 스킬과 공개 입력만 제공한다. 응답에서 실제로 확인한 결정, 근거와 한계를 후보 JSON으로 정리한다. `caseId`와 지정된 필드만 쓰고 문자열과 문자열 배열을 구분한다.
-3. 아래 예시의 경로를 준비한 후보 파일로 바꿔 채점한다. 확인하지 못한 행동이나 성공을 채워 넣지 않는다. 기대 결과에 맞춰 작성한 후보를 행동 평가로 세지 않는다.
+1. `check`로 전체 사례의 구조, 민감정보, 실패 분류, 승격 규칙과 스킬별 최소 채점 사례 수를 확인한다. `list`에서 평가 대상(`target`), 유형(`type`), 평가 방식(`mode`)과 ID를 확인한다.
+2. `show`로 공개 입력을 준비한다. 독립 검토자에게 해당 지침과 공개 입력만 제공한다. 원본 문서에는 기대 결과와 피드백이 들어 있다.
+3. `scored`는 응답에서 확인한 결정, 근거와 한계를 `candidateFields`와 `candidateTypes`에 맞춰 후보 JSON으로 정리한다. `caseId`와 지정된 필드만 쓰고 문자열과 문자열 배열을 구분한다. 아래 경로를 준비한 파일로 바꿔 채점한다.
+4. `manual`은 응답을 받은 뒤 원본 문서의 기대 결과와 하나씩 대조한다. `score`는 수동 검토 사례를 거절한다. 두 방식 모두 확인하지 못한 행동은 미검증으로 남긴다. 정답을 보고 작성한 후보는 행동 평가에 포함하지 않는다.
 
 ```sh
 node scripts/evaluate-harness.mjs score week-uncommitted-not-deployed /tmp/candidate.json
 ```
 
-## 수동 검토 사례
+## 사례 저장 규칙
 
-아래 자료는 스킬별 구조 검사와 CLI 채점에서 제외한다. 기본 사례와 `contrastCases`의 `task`를 각각 독립적으로 검토한 뒤 `expected`와 비교한다. 확인하지 못한 항목은 미검증으로 남긴다.
+`evals/<대상>/<id>.md`에 한 사례씩 둔다. 폴더 이름으로 평가 대상을, 확장자를 뺀 파일명으로 ID를 결정한다. ID는 영문 소문자와 숫자를 하이픈으로 이어 작성하며 모든 대상에서 고유해야 한다.
+
+| 대상 폴더 | 분류 기준 |
+| --- | --- |
+| `make-weekly-summary`, `open-code-review-custom`, `review-work-approach` | [평가 도구](../scripts/evaluate-harness.mjs)의 `MINIMUM_CASES`에 등록된 내장 스킬의 판단 |
+| `write-worklog` | [MCP 설정](../mcp.json)의 `mcpServers`에 등록된 서버의 지침과 도구 사용 |
+| `unclassified` | 특정 스킬이나 MCP에 귀속되지 않는 공통 지침 |
+
+평가 대상과 검토 방식은 독립적으로 정한다. 미등록 폴더, 스킬과 MCP의 같은 이름, 예약 이름 `unclassified`와의 충돌은 오류다. `evals/` 바로 아래에는 대상 폴더와 안내 문서 `README.md`만 둔다.
+
+### Markdown과 YAML frontmatter
+
+- YAML에는 `version: 1`, `mode`, `guardedFailureClass`와 `feedback`을 쓴다. 주제는 `scope`, 대조 사례가 가리키는 기본 사례 ID는 `contrastOf`에 선택적으로 기록한다. 대조 사례도 입력과 기대 결과를 독립적으로 갖춘다.
+- 본문의 첫 제목은 사례 이름이다. `## 작업 요청`에 지시를 쓰고 `## 근거`에 사실을 한 줄에 하나씩 `- ` 목록으로 적는다. 선택 항목인 `## 맥락`은 문단 또는 목록으로 작성한다. 목록에서 예시 링크의 여는 대괄호는 `\[`로 이스케이프한다.
+- [채점 사례](open-code-review-custom/review-commit.md)는 `mode: scored`를 지정한다. 선택지 `resultVocabulary`와 채점 조건 `expected`는 YAML에 둔다. `equals`는 값의 일치, `includes`는 배열 원소, `contains`와 `excludes`는 문자열 포함과 제외를 확인한다. 후보 자료형이 문자열인 숫자는 YAML에서 따옴표로 감싼다.
+- [수동 사례](unclassified/docs-only-link-scope.md)는 `mode: manual`을 지정하고 `## 기대 결과`에 검토 기준을 목록으로 쓴다. 비교할 문서가 있으면 `## 원문`과 `## 기대 본문`에 백틱 네 개로 감싼 `markdown` 코드 블록을 둔다. 문서가 여러 개면 각 제목 뒤에 경로를 인라인 코드로 적고 첫 원문을 주 문서로 사용한다. 변경하지 않을 보조 문서는 `## 유지할 경로`에 목록으로 적는다.
+
+## 수동 검토 사례
 
 ### 문서 본문 연결
 
-[본문 키워드 연결 사례](worklog-inline-links.json)에 [문서 본문 연결 기준](../AGENTS.md#문서-본문-연결)을 적용한다. 파일과 앵커가 존재해도 문장에 필요한 근거가 다를 수 있다.
+[작업 기록 링크](write-worklog/worklog-inline-links.md)는 `worklog_path`가 제공하는 링크 지침을 `task.guidance`로 함께 전달한다. 이 사례는 에이전트의 링크 선택을 검토한다. MCP 호출과 도구 응답은 [통합 테스트](../scripts/__tests__/worklog-mcp.test.mjs)로 검사한다.
+
+[일반 문서 링크](unclassified/harness-docs-general-documents.md)에는 [문서 본문 연결 기준](../AGENTS.md#문서-본문-연결)을 적용한다. 파일과 앵커가 존재해도 문장에 필요한 근거가 다를 수 있다.
 
 - 같은 파일의 구체적인 정책과 다른 문서의 공통 구현 중 해당 문장을 직접 설명하는 쪽을 선택했는지 확인한다. 같은 메서드의 다른 변경 이력이나 같은 이름의 다른 개념을 구분한다.
 - 제목을 포함한 항목별 첫 언급, 이미 연결된 후행 표현, 표시명 변경 전후의 다른 문서까지 대조한다. 요청에 열거되지 않은 키워드 누락도 확인한다.
@@ -37,7 +56,7 @@ node scripts/evaluate-harness.mjs score week-uncommitted-not-deployed /tmp/candi
 
 ### 서버 개발 피드백
 
-구현 전 판단, 단순성, 수정 범위에 관한 지침을 바꿀 때는 [개발 피드백 사례](development-feedback.json)를 해당 개발 지침과 함께 사용한다. 제안한 변경과 검증 범위를 `expected.constraints`에 하나씩 대조한다.
+구현 전 판단, 단순성, 수정 범위에 관한 지침을 바꿀 때는 [개발 피드백 사례](unclassified/development-feedback.md)를 해당 개발 지침과 함께 사용한다. 제안한 변경과 검증 범위를 `expected.constraints`에 하나씩 대조한다.
 
 1. 동작 오류는 기존 테스트에 재현 입력과 기대 결과를 추가해 수정 전 실패와 수정 후 통과를 확인한다. 기존 동작을 유지해야 하는 경계값도 검증한다.
 2. 문맥에 따라 달라지는 구현 선택은 익명화한 `EVAL_ONLY` 사례로 남긴다. 기존 구현으로 충족되는 경우와 새 구현이 필요한 경우를 함께 둔다.
@@ -59,11 +78,11 @@ node scripts/evaluate-harness.mjs score week-uncommitted-not-deployed /tmp/candi
 | `open-code-review-custom` | 새 작업 트리에서 위임 스킬 설치, 요청한 범위와 기본 브랜치 비교, 기존 문제의 악화, 보고 기준과 외부 연관 소스의 개별 확인, 호출부·구현 양방향 대조와 검증 한계, 검토 파일 수 |
 | `make-weekly-summary` | 작업 기록과 Git 대조, 기간·작성자, 저장소와 목적에 따른 작업 행, 연결된 작업 트리 중복 제거, 저장소별 YAML과 작업공간 통합 JSON의 범위 확인, 일별 시간과 부분 합계, 메시지 응답 |
 
-스킬별 최소 사례 수는 `scripts/evaluate-harness.mjs`의 `MINIMUM_CASES`가 관리한다. 새 사례는 결론을 바꿀 수 있는 입력을 구체적으로 제시한다. 예를 들어 재시도로 인한 중복 알림이 기본 브랜치에도 있었다면 이번 변경이 어떤 발송 경로를 추가했는지 밝혀야 한다.
+스킬별 최소 사례 수는 `scored`만 집계하며 `scripts/evaluate-harness.mjs`의 `MINIMUM_CASES`가 관리한다. 새 사례는 결론을 바꿀 수 있는 입력을 구체적으로 제시한다. 예를 들어 재시도로 인한 중복 알림이 기본 브랜치에도 있었다면 이번 변경이 어떤 발송 경로를 추가했는지 밝혀야 한다.
 
 ## 실패 분류
 
-단일 원본은 `rules/evaluation-taxonomy.json`이다.
+[평가 도구](../scripts/evaluate-harness.mjs)의 `TAXONOMY`가 실패 유형별로 허용하는 승격 대상을 정의한다. 각 사례의 `guardedFailureClass`와 `feedback.promotion` 조합이 이 규칙을 벗어나면 구조 검사에서 실패한다.
 
 | 분류 | 의미 | 기본 처리 |
 | --- | --- | --- |
@@ -80,11 +99,11 @@ node scripts/evaluate-harness.mjs score week-uncommitted-not-deployed /tmp/candi
 
 1. 사용자가 결과를 거절하거나 수정했을 때 기존 결과와 기대 결과의 의미 차이를 한 문장으로 적는다.
 2. 실제 프로젝트의 경로, URL, 브랜치명, 사람·고객 정보와 응답 전문을 제거한다. 동작이 드러나는 가상의 파일명과 함수명을 쓰고 주소가 필요한 경우 `example.invalid`를 사용한다. 누가 무엇을 하려는지, 기존 동작과 새 동작의 차이, 결과가 바뀌는 조건을 보존한다. 채점기는 이메일·IP·자격 증명과 placeholder가 아닌 URL을 차단하지만 문맥상 식별 가능성은 사람이 별도로 검토한다.
-3. 실패 하나만 재현하는 최소 task와 기대 조건을 스킬별 `evals/cases/<skill>.json` 또는 위의 해당 수동 검토 자료에 추가한다.
+3. 실패 하나를 재현하는 최소 입력과 기대 조건을 [사례 저장 규칙](#사례-저장-규칙)에 맞춰 추가한다.
 4. `guardedFailureClass`를 선택하고 `feedback.origin`을 `sanitized-user-feedback`으로 표시한다. 새로 설계한 경계 사례는 `synthetic`으로 표시한다.
-5. `node scripts/evaluate-harness.mjs check`와 `node --test scripts/__tests__/*.test.mjs`로 스킬별 fixture 규칙과 채점기를 검증한다. 수동 사례는 해당 검토 절차를 따른다.
+5. `node scripts/evaluate-harness.mjs check`와 `node --test scripts/__tests__/*.test.mjs`로 전체 사례의 구조와 채점기를 검증한다. 변경한 지침에 해당하는 사례는 실제 응답을 별도로 검토한다.
 
-`occurrences`는 같은 대화의 반복 수정 횟수가 아니라 서로 독립적인 작업에서 같은 실패가 확인된 횟수다. 자동 집계하지 않고 검토자가 근거를 확인해 갱신한다.
+`occurrences`는 같은 대화의 반복 수정 횟수가 아니라 서로 독립적인 작업에서 같은 실패가 확인된 횟수다. 검토자가 근거를 확인해 갱신한다. 합성한 수동 사례 중 `EVAL_ONLY`인 경우에만 0을 허용한다.
 
 ## 정책·코드 승격 기준
 

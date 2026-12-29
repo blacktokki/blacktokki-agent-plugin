@@ -1,0 +1,7 @@
+{
+  "name": "blacktokki-agent-plugin",
+  "private": true,
+  "devDependencies": {
+    "yaml": "2.9.1"
+  }
+}
