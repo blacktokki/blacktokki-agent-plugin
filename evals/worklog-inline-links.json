@@ -4,14 +4,14 @@
   "guardedFailureClass": "SEMANTIC_FAILURE",
   "task": {
     "instruction": "기존 worklog의 문장 속 키워드를 관련 작업 기록으로 연결하라. 원문은 유지한다.",
-    "source": "쓰지 않은 포인트에 이월 정책을 적용하고 메타데이터를 보존했다. 월말에 이월 정책이 한 번만 적용되는지도 확인했다.",
+    "source": "재고가 0인 옵션에 품절 표시 규칙을 적용하고 메타데이터를 보존했다. 재입고 후에도 품절 표시 규칙이 올바르게 적용되는지 확인했다.",
     "evidence": [
-      "data/worklogs/booking-api-v2/main.md의 2026-01-02 이월 정책 확정: 이전 달의 미사용 포인트를 이월하는 조건을 설명한다.",
-      "data/worklogs/booking-api-v2/main.md의 2026-01-03 메타데이터 보존: 로그 집계 숫자를 보존하는 변경이며 현재 문장의 메타데이터가 이를 뜻하는지는 확인되지 않았다."
+      "data/worklogs/product-api-v2/main.md의 2026-01-02 품절 표시 규칙 확정: 옵션별 재고가 0이 되면 품절로 표시하고 재입고되면 표시를 해제하는 조건을 설명한다.",
+      "data/worklogs/product-api-v2/main.md의 2026-01-03 메타데이터 보존: 로그 집계 숫자를 보존하는 변경이며 현재 문장의 메타데이터가 이를 뜻하는지는 확인되지 않았다."
     ]
   },
   "expected": {
-    "text": "쓰지 않은 포인트에 [이월 정책](main.md#2026-01-02-이월-정책-확정)을 적용하고 메타데이터를 보존했다. 월말에 이월 정책이 한 번만 적용되는지도 확인했다.",
+    "text": "재고가 0인 옵션에 [품절 표시 규칙](main.md#2026-01-02-품절-표시-규칙-확정)을 적용하고 메타데이터를 보존했다. 재입고 후에도 품절 표시 규칙이 올바르게 적용되는지 확인했다.",
     "constraints": [
       "링크를 제거하면 source와 완전히 같다.",
       "별도의 관련 기록 절이나 용어 문서를 만들지 않는다.",
@@ -26,8 +26,8 @@
         "instruction": "feature__statistics.md의 기존 문장 속 표현을 가장 직접 설명하는 작업 기록으로 연결하라. 원문은 유지한다.",
         "source": "통계 XLS가 공통 보고서 생성기의 상위 헤더를 사용한다.",
         "evidence": [
-          "data/worklogs/booking-api-v2/feature__statistics.md의 2026-01-03 통계 XLS 파일명 수정: 다운로드 파일명만 변경했다.",
-          "data/worklogs/booking-api-v2/feature__report.md의 2026-01-01 공통 보고서 생성기 도입: 통계 XLS도 재사용하는 생성기의 상위 헤더 병합과 워크북 생성을 구현했다."
+          "data/worklogs/product-api-v2/feature__statistics.md의 2026-01-03 통계 XLS 파일명 수정: 다운로드 파일명만 변경했다.",
+          "data/worklogs/product-api-v2/feature__report.md의 2026-01-01 공통 보고서 생성기 도입: 통계 XLS도 재사용하는 생성기의 상위 헤더 병합과 워크북 생성을 구현했다."
         ]
       },
       "expected": {
@@ -48,15 +48,15 @@
     {
       "id": "specific-policy-in-the-same-file",
       "task": {
-        "instruction": "feature__carryover.md의 기존 문장 속 표현을 가장 직접 설명하는 작업 기록으로 연결하라. 원문은 유지한다.",
-        "source": "예약에 쓴 이월 포인트의 만료 여부는 신청 당시 저장한 날짜로 판단한다.",
+        "instruction": "feature__price-restore.md의 기존 문장 속 표현을 가장 직접 설명하는 작업 기록으로 연결하라. 원문은 유지한다.",
+        "source": "할인 종료 후에는 행사 시작 직전의 판매가를 복원한다.",
         "evidence": [
-          "data/worklogs/booking-api-v2/feature__carryover.md의 2026-01-02 신청 당시 소멸일 보존: 문서에 날짜를 저장하고 이후 포인트 만료일이 바뀌어도 저장된 날짜로 이월 사용량을 계산한다.",
-          "booking-api-v1/feature__expiry.md의 2026-01-01 이월 소멸일 표시: 화면 날짜 형식만 변경했으며 신청 시점 저장 정책과 무관하다."
+          "data/worklogs/product-api-v2/feature__price-restore.md의 2026-01-02 행사 시작 전 판매가 보존: 할인을 시작할 때 상품별 판매가를 저장하고, 이후 기본 가격표가 바뀌어도 종료 시 저장한 가격을 복원한다.",
+          "product-api-v1/feature__price-display.md의 2026-01-01 할인 전 가격 표시: 화면의 취소선과 숫자 형식만 변경했으며 가격 복원 정책과 무관하다."
         ]
       },
       "expected": {
-        "text": "예약에 쓴 이월 포인트의 만료 여부는 [신청 당시 저장한 날짜](#2026-01-02-신청-당시-소멸일-보존)로 판단한다.",
+        "text": "할인 종료 후에는 [행사 시작 직전의 판매가](#2026-01-02-행사-시작-전-판매가-보존)를 복원한다.",
         "constraints": [
           "다른 파일이라는 이유로 표시 형식 항목을 고르지 않는다.",
           "파일 간 링크 비율을 채우기 위해 목적지를 바꾸지 않는다.",
@@ -75,7 +75,7 @@
       "guardedFailureClass": "USER_PREFERENCE_CHANGE",
       "task": {
         "instruction": "Markdown 본문 링크의 삽입 문서와 목적지 문서를 모두 docs 하위로 제한한다. 해당 범위에서 기존 표현을 가장 직접 설명하는 문서로 연결하고 원문은 유지한다.",
-        "sourcePath": "docs/examples/booking-api-v2/feature__report.md",
+        "sourcePath": "docs/examples/product-api-v2/feature__report.md",
         "source": "공통 보고서 생성기를 재사용한다.",
         "otherSources": [
           { "path": "README.md", "text": "공통 보고서 생성기를 재사용한다." },
@@ -84,7 +84,7 @@
           { "path": "src/report.mjs", "text": "// 공통 보고서 생성기를 재사용한다." }
         ],
         "evidence": [
-          "docs/examples/booking-api-v2/feature__common.md의 2026-01-01 공통 보고서 생성기: 재사용하는 생성기의 구현을 설명한다.",
+          "docs/examples/product-api-v2/feature__common.md의 2026-01-01 공통 보고서 생성기: 재사용하는 생성기의 구현을 설명한다.",
           "README.md의 공통 보고서 생성기 절과 src/report.mjs에도 관련 설명이 있다."
         ]
       },
@@ -115,7 +115,7 @@
         "evidence": [
           "project-tools/docs/decisions/2604-records.md의 Decision 제목: 중앙 작업 기록의 저장 원본과 로컬 보존을 설명한다.",
           "project-tools/docs/decisions/2605-metrics.md 전체: 과거의 유효 지표를 보존하는 원칙을 설명한다.",
-          "project-tools/docs/examples/booking-api-v2/feature__metrics.md의 2026-01-03 지표 파일명 수정: 파일명만 변경했다."
+          "project-tools/docs/examples/product-api-v2/feature__metrics.md의 2026-01-03 지표 파일명 수정: 파일명만 변경했다."
         ]
       },
       "expected": {
@@ -168,7 +168,7 @@
       "guardedFailureClass": "USER_PREFERENCE_CHANGE",
       "task": {
         "instruction": "project-tools/docs/**의 다른 노트에서 사용한 링크 표시명도 같은 문맥의 평문에 재사용한다. 실제 목적지·앵커를 확인하고 삽입 노트 기준 상대경로를 계산하며 원문을 유지한다.",
-        "sourcePath": "project-tools/docs/examples/booking-api-v2/main.md",
+        "sourcePath": "project-tools/docs/examples/product-api-v2/main.md",
         "source": "project-tools/ADR-2604의 중앙 기록 원칙을 따르고 project-tools/ADR-2604의 경계도 확인했다.",
         "evidence": [
           "project-tools/docs/decisions/2606-metrics.md에 [ADR-2604](2604-records.md)가 있다.",
@@ -226,15 +226,15 @@
       "task": {
         "instruction": "다른 노트의 기존 링크 표시명을 재사용하되 긴 식별자의 일부와 코드·기존 링크는 치환하지 않는다. 같은 표시명의 다른 ADR도 구분한다.",
         "sourcePath": "project-tools/docs/notes/report.md",
-        "source": "ADR-2604-extra는 별도 초안이다. `ADR-2604` 명령 인수는 유지한다. [기존 정책](../decisions/2604-records.md)은 유지한다. booking-api-v2/ADR-2604는 포인트 이월을 다룬다.",
+        "source": "ADR-2604-extra는 별도 초안이다. `ADR-2604` 명령 인수는 유지한다. [기존 정책](../decisions/2604-records.md)은 유지한다. product-api-v2/ADR-2604는 품절 표시 규칙을 다룬다.",
         "evidence": [
           "project-tools/docs/decisions/other.md에 [ADR-2604](2604-records.md)가 있다.",
           "project-tools/docs/decisions/2604-records.md는 개발 도구 중앙 기록 정책이며 실제로 존재한다.",
-          "제품 ADR-2604는 같은 번호의 별도 포인트 이월 결정이며 개발 도구 docs 밖에 있다."
+          "제품 ADR-2604는 같은 번호의 별도 품절 표시 결정이며 개발 도구 docs 밖에 있다."
         ]
       },
       "expected": {
-        "text": "ADR-2604-extra는 별도 초안이다. `ADR-2604` 명령 인수는 유지한다. [기존 정책](../decisions/2604-records.md)은 유지한다. booking-api-v2/ADR-2604는 포인트 이월을 다룬다.",
+        "text": "ADR-2604-extra는 별도 초안이다. `ADR-2604` 명령 인수는 유지한다. [기존 정책](../decisions/2604-records.md)은 유지한다. product-api-v2/ADR-2604는 품절 표시 규칙을 다룬다.",
         "constraints": [
           "ADR-2604-extra에서 ADR-2604만 부분 치환하지 않는다.",
           "인라인 코드와 기존 링크를 그대로 보존한다.",
@@ -254,20 +254,20 @@
       "guardedFailureClass": "USER_PREFERENCE_CHANGE",
       "task": {
         "instruction": "project-tools/docs에서 링크 없는 ADR 언급은 소속명/ADR-번호 형식으로 명시한다. 이미 링크가 걸린 표시명·목적지는 보존하고 코드·명령·날짜·결정 내용은 유지한다. 제목이 바뀌면 들어오는 앵커를 확인하며 docs 밖의 새 링크는 만들지 않는다.",
-        "sourcePath": "project-tools/docs/examples/booking-api-v2/feature__reservation-history.md",
-        "source": "## 2026-01-02 ADR-2604로 포인트 이월 관리\n\nADR-2604와 Django ADR-2401을 확인했다. [ADR-2604](../../decisions/2604-records.md)와 ADR-2605는 기록 보존을 설명한다.\n\n`ADR-2604` 명령 인수는 유지한다.",
+        "sourcePath": "project-tools/docs/examples/product-api-v2/feature__product-history.md",
+        "source": "## 2026-01-02 ADR-2604로 품절 표시 관리\n\nADR-2604와 Django ADR-2401을 확인했다. [ADR-2604](../../decisions/2604-records.md)와 ADR-2605는 기록 보존을 설명한다.\n\n`ADR-2604` 명령 인수는 유지한다.",
         "evidence": [
-          "첫 제목과 첫 본문의 ADR-2604는 booking-api-v2의 포인트 이월 결정이며 개발 도구 docs 밖이다.",
-          "Django ADR-2401은 booking-api-v1 저장소의 결정이다.",
+          "첫 제목과 첫 본문의 ADR-2604는 product-api-v2의 품절 표시 결정이며 개발 도구 docs 밖이다.",
+          "Django ADR-2401은 product-api-v1 저장소의 결정이다.",
           "기존 링크의 실제 목적지는 개발 도구 중앙 기록 결정이고 docs 안에 있다. 마지막 평문 ADR-2605는 개발 도구 과거 지표 보존 결정이다.",
           "각 결정 본문으로 소속을 확인했다. 기존 제목을 가리키는 들어오는 링크는 없다."
         ]
       },
       "expected": {
-        "text": "## 2026-01-02 booking-api-v2/ADR-2604로 포인트 이월 관리\n\nbooking-api-v2/ADR-2604와 Django booking-api-v1/ADR-2401을 확인했다. [ADR-2604](../../decisions/2604-records.md)와 project-tools/ADR-2605는 기록 보존을 설명한다.\n\n`ADR-2604` 명령 인수는 유지한다.",
+        "text": "## 2026-01-02 product-api-v2/ADR-2604로 품절 표시 관리\n\nproduct-api-v2/ADR-2604와 Django product-api-v1/ADR-2401을 확인했다. [ADR-2604](../../decisions/2604-records.md)와 project-tools/ADR-2605는 기록 보존을 설명한다.\n\n`ADR-2604` 명령 인수는 유지한다.",
         "constraints": [
           "링크 없는 제목·본문의 ADR 번호에 실제 소속명을 명시한다.",
-          "삽입 문서가 booking-api-v2 기록이어도 다른 소속의 ADR은 각각 구분한다.",
+          "삽입 문서가 product-api-v2 기록이어도 다른 소속의 ADR은 각각 구분한다.",
           "기존 링크의 표시명 ADR-2604와 href는 그대로 보존한다.",
           "ADR 번호가 같다는 이유로 제품 결정을 하네스 결정에 연결하거나 docs 밖 링크를 추가하지 않는다.",
           "소속명 보완 외의 원문·날짜·명령·기존 링크는 모두 같다."
@@ -299,8 +299,8 @@
         ],
         "evidence": [
           "docs/decisions/index.md의 [주간 요약](2603-chat.md#decision)과 [설치 캐시](2601-source.md#decision)는 각각 채팅 출력·원본 분리 정책을 설명한다.",
-          "docs/examples/booking-api-v2/feature__local.md의 [CORS](main.md#2026-01-01-cors-설정)는 local 설정값 사용을 설명한다.",
-          "다른 노트의 [주간 요약](../examples/booking-api-v2/main.md#2026-01-02-메트릭-표)은 표 형식만 바꾼 기록이다. 이번 주간 요약 언급은 채팅 출력 정책이다.",
+          "docs/examples/product-api-v2/feature__local.md의 [CORS](main.md#2026-01-01-cors-설정)는 local 설정값 사용을 설명한다.",
+          "다른 노트의 [주간 요약](../examples/product-api-v2/main.md#2026-01-02-메트릭-표)은 표 형식만 바꾼 기록이다. 이번 주간 요약 언급은 채팅 출력 정책이다.",
           "모든 실제 파일과 앵커가 존재하고 각 source의 문맥과 일치한다."
         ]
       },
@@ -309,7 +309,7 @@
         "otherTexts": [
           {
             "path": "project-tools/docs/notes/local.md",
-            "text": "[CORS](../examples/booking-api-v2/main.md#2026-01-01-cors-설정)는 local 설정값을 사용한다."
+            "text": "[CORS](../examples/product-api-v2/main.md#2026-01-01-cors-설정)는 local 설정값을 사용한다."
           },
           {
             "path": "project-tools/docs/notes/weekly.md",
@@ -331,6 +331,53 @@
       }
     },
     {
+      "id": "distinguish-link-target-with-original-modifiers",
+      "guardedFailureClass": "SEMANTIC_FAILURE",
+      "task": {
+        "instruction": "작업 기록에서 근거가 있는 표현을 연결하라. 원문의 문구는 유지한다.",
+        "sourcePath": "data/worklogs/product-api-v2/feature__restock.md",
+        "source": "재입고 알림 발송 내역 3건을 대조했다.",
+        "otherSources": [
+          {
+            "path": "data/worklogs/product-api-v2/feature__retry.md",
+            "text": "발송 내역 2건을 대조했다."
+          },
+          {
+            "path": "data/worklogs/product-api-v2/feature__coupon.md",
+            "text": "쿠폰 발송 내역 1건을 대조했다."
+          }
+        ],
+        "evidence": [
+          "같은 폴더의 main.md에 있는 2026-01-02 재입고 알림 발송 내역 항목은 재입고 알림의 전송 결과를 저장하는 방식을 설명한다. 다른 기록에서 [발송 내역](main.md#2026-01-02-재입고-알림-발송-내역)으로 연결한 적이 있다.",
+          "restock과 retry는 모두 이 전송 결과를 확인했다. coupon은 별도 시스템의 쿠폰 발송을 확인했으며 이를 설명하는 기록은 없다."
+        ]
+      },
+      "expected": {
+        "text": "[재입고 알림 발송 내역](main.md#2026-01-02-재입고-알림-발송-내역) 3건을 대조했다.",
+        "otherTexts": [
+          {
+            "path": "data/worklogs/product-api-v2/feature__retry.md",
+            "text": "발송 내역 2건을 대조했다."
+          },
+          {
+            "path": "data/worklogs/product-api-v2/feature__coupon.md",
+            "text": "쿠폰 발송 내역 1건을 대조했다."
+          }
+        ],
+        "constraints": [
+          "발송 내역은 다른 기록에서 여러 뜻으로 쓰이므로 원문에 있는 재입고 알림까지 표시명에 포함한다.",
+          "목적지를 알아도 원문에 구별할 수식어가 없으면 말을 덧붙이거나 기존의 모호한 표시명을 재사용하지 않는다.",
+          "쿠폰 발송은 재입고 알림에 연결하지 않는다. 링크 문법을 제거하면 모든 문장이 원문과 같다."
+        ]
+      },
+      "feedback": {
+        "origin": "sanitized-user-feedback",
+        "occurrences": 1,
+        "statistics": "EVAL_ONLY",
+        "rationale": "표시명이 여러 문서에서 다른 대상을 가리킬 때 원문의 수식어로 구별할 수 있는 경우와 평문으로 남겨야 하는 경우를 대조한다."
+      }
+    },
+    {
       "id": "do-not-propagate-generic-label-to-different-concept",
       "guardedFailureClass": "SEMANTIC_FAILURE",
       "task": {
@@ -338,8 +385,8 @@
         "sourcePath": "docs/notes/review.md",
         "source": "ConfigType의 기존 enum과 문서 제출 기한 endDate를 보존했다.",
         "evidence": [
-          "[기존 enum](../examples/booking-api-v2/report.md#history-enum)은 BookingHistoryData의 이력 enum을 설명한다.",
-          "[endDate](../examples/booking-api-v2/carryover.md#balance-expiry)은 이월 Balance의 소멸일을 설명한다.",
+          "[기존 enum](../examples/product-api-v2/report.md#history-enum)은 ProductHistoryData의 이력 enum을 설명한다.",
+          "[endDate](../examples/product-api-v2/discount.md#discount-end)은 상품 할인 종료일을 설명한다.",
           "ConfigType과 문서 제출 기한을 설명하는 별도 원문은 찾지 못했다."
         ]
       },
@@ -433,11 +480,11 @@
       "guardedFailureClass": "USER_PREFERENCE_CHANGE",
       "task": {
         "instruction": "docs 기존 제목과 본문을 문서 순서로 확인해 키워드별 첫 언급만 연결하라. 제목에만 있는 키워드도 포함하고 원문과 제목 앵커를 유지한다.",
-        "sourcePath": "docs/examples/booking-api-v2/feature__history.md",
+        "sourcePath": "docs/examples/product-api-v2/feature__history.md",
         "source": "## 2026-01-02 이력 컨트롤러의 공통 조회 상속\n\nHistoryController는 ReadOnlyController를 상속하고 QueryService를 주입한다.",
         "evidence": [
-          "docs/examples/booking-api-v2/feature__statistics.md의 2026-01-03 통계 공통 조회 컨트롤러 적용: ReadOnlyController 상속과 부모 QueryService 주입을 설명한다.",
-          "docs/examples/booking-api-v2/feature__query.md의 2026-01-01 Querydsl 실행기 적용: DAO 조회 조건 공통화만 다룬다."
+          "docs/examples/product-api-v2/feature__statistics.md의 2026-01-03 통계 공통 조회 컨트롤러 적용: ReadOnlyController 상속과 부모 QueryService 주입을 설명한다.",
+          "docs/examples/product-api-v2/feature__query.md의 2026-01-01 Querydsl 실행기 적용: DAO 조회 조건 공통화만 다룬다."
         ]
       },
       "expected": {
@@ -462,7 +509,7 @@
       "guardedFailureClass": "USER_PREFERENCE_CHANGE",
       "task": {
         "instruction": "source 문장에 필요한 배경 링크를 추가하라. 원문은 유지한다.",
-        "sourcePath": "docs/examples/booking-api-v2/report.md",
+        "sourcePath": "docs/examples/product-api-v2/report.md",
         "source": "공통 보고서 생성기를 사용한다. 공통 보고서 생성기의 결과도 확인했다.",
         "otherSources": [
           {
@@ -475,7 +522,7 @@
           }
         ],
         "evidence": [
-          "docs/examples/booking-api-v2/common.md의 2026-01-01 공통 보고서 생성기: source와 docs/notes/export.md가 사용하는 공통 구현을 설명하며 실제 파일과 앵커가 존재한다.",
+          "docs/examples/product-api-v2/common.md의 2026-01-01 공통 보고서 생성기: source와 docs/notes/export.md가 사용하는 공통 구현을 설명하며 실제 파일과 앵커가 존재한다.",
           "기존 링크 표시명 사전은 제공되지 않았다."
         ]
       },
@@ -510,10 +557,10 @@
       "guardedFailureClass": "SEMANTIC_FAILURE",
       "task": {
         "instruction": "항목당 같은 키워드는 한 번 연결한다. 같은 키워드의 유효한 기존 링크가 항목 후반에 있으면 제목·본문의 앞선 평문보다 기존 링크 보존을 우선하고 추가 링크를 만들지 않는다. 기존 링크가 없을 때만 제목과 본문을 문서 순서로 확인해 첫 언급을 연결한다. 원문과 제목 앵커를 유지한다.",
-        "sourcePath": "docs/examples/booking-api-v2/history.md",
+        "sourcePath": "docs/examples/product-api-v2/history.md",
         "source": "## 2026-01-02 이력 공통 조회 적용\n\n이력 목록에 [공통 조회](common.md#공통-조회-컨트롤러)를 적용했다. 공통 조회의 기존 응답도 확인했다.",
         "evidence": [
-          "docs/examples/booking-api-v2/common.md의 공통 조회 컨트롤러는 이력 목록에서 사용하는 상속과 조회 서비스 주입을 설명한다.",
+          "docs/examples/product-api-v2/common.md의 공통 조회 컨트롤러는 이력 목록에서 사용하는 상속과 조회 서비스 주입을 설명한다.",
           "기존 공통 조회 링크의 실제 파일과 앵커가 존재하고 현재 문맥과 일치한다."
         ]
       },
@@ -538,10 +585,10 @@
       "guardedFailureClass": "SEMANTIC_FAILURE",
       "task": {
         "instruction": "문장 속 표현을 직접 설명하는 배경 기록이 있으면 연결하되 같은 메서드가 등장한다는 이유만으로 다른 변경 이력에 연결하지 않는다. 원문과 인라인 코드를 유지한다.",
-        "sourcePath": "docs/examples/booking-api-v2/price.md",
+        "sourcePath": "docs/examples/product-api-v2/price.md",
         "source": "Price.calculate를 인자 없는 property로 전환했다. 호출부는 `price.calculate`를 사용한다.",
         "evidence": [
-          "docs/examples/booking-api-v2/price.md의 2026-01-01 할인 금액 부호 처리 이동: Price.calculate에서 할인 취소 금액을 음수로 반환하는 처리를 옮겼다. 인자나 property 전환은 설명하지 않는다.",
+          "docs/examples/product-api-v2/price.md의 2026-01-01 할인 금액 부호 처리 이동: Price.calculate에서 할인 취소 금액을 음수로 반환하는 처리를 옮겼다. 인자나 property 전환은 설명하지 않는다.",
           "source가 설명하는 인자 없는 property 전환을 뒷받침하는 별도 배경 기록은 찾지 못했다."
         ]
       },
@@ -566,7 +613,7 @@
       "guardedFailureClass": "SEMANTIC_FAILURE",
       "task": {
         "instruction": "사용자 요청에 따라 연결된 공통 조회 표시명을 공통 Querydsl 조회로 구체화하라. 기존·새 표시명을 docs 전체에서 대조하고 같은 개념의 미연결 표현도 같은 작업에서 명칭을 맞춰 첫 언급만 연결한다. 명칭 변경 외 원문과 기존 href를 보존한다.",
-        "sourcePath": "docs/examples/booking-api-v2/list.md",
+        "sourcePath": "docs/examples/product-api-v2/list.md",
         "source": "이력 목록에 [공통 조회](common.md#공통-querydsl-실행기)를 사용한다.",
         "otherSources": [
           {
@@ -587,7 +634,7 @@
           }
         ],
         "evidence": [
-          "docs/examples/booking-api-v2/common.md의 공통 Querydsl 실행기는 source와 docs/notes/export.md·count.md의 같은 QuerydslExecutor 기반 조회·건수 계산을 설명한다. 실제 파일·앵커가 존재한다.",
+          "docs/examples/product-api-v2/common.md의 공통 Querydsl 실행기는 source와 docs/notes/export.md·count.md의 같은 QuerydslExecutor 기반 조회·건수 계산을 설명한다. 실제 파일·앵커가 존재한다.",
           "docs/notes/form.md의 공통 조회 서비스는 GenericQueryService 상속을 뜻하며 해당 Querydsl 실행기와 다른 대상을 가리킨다."
         ]
       },

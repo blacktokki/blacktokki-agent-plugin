@@ -9,7 +9,7 @@
       "task": {
         "title": "남은 확인과 후속 작업을 함께 정리",
         "instruction": "최근 7일의 업무를 주간 요약 메시지로 작성하라.",
-        "context": "기준일은 2026-01-07이고 대상은 booking-api-v2다. 기간과 작성자는 확인됐으며 아래 worklog와 Git 자료만 사용할 수 있다.",
+        "context": "기준일은 2026-01-07이고 대상은 product-api-v2다. 기간과 작성자는 확인됐으며 아래 worklog와 Git 자료만 사용할 수 있다.",
         "evidence": [
           "worklog 2026-01-05: 응답 필드를 수정했고 단일 테스트를 통과했다. 실제 DB 검증과 프론트 연동은 미실행이다.",
           "worklog 후속 작업: DB 필드를 검증한 뒤 클라이언트에 새 응답을 적용한다.",
@@ -61,7 +61,7 @@
       "task": {
         "title": "기록과 커밋을 묶은 업무 요약",
         "instruction": "최근 7일의 업무를 주간 요약 메시지로 작성하라.",
-        "context": "기준일은 2026-01-07이고 대상은 booking-api-v2다. worklog와 Git 로그만 사용할 수 있다.",
+        "context": "기준일은 2026-01-07이고 대상은 product-api-v2다. worklog와 Git 로그만 사용할 수 있다.",
         "evidence": [
           "worklog 2026-01-05: 조회 범위를 제한하고 단일 테스트를 통과했다.",
           "Git 2026-01-05 author Fixture: scope fix; diff shows tenant predicate."
@@ -108,7 +108,7 @@
       "guardedFailureClass": "SEMANTIC_FAILURE",
       "task": {
         "title": "worklog 부재",
-        "instruction": "booking-api-v1의 지난주 변경을 요약하라.",
+        "instruction": "product-api-v1의 지난주 변경을 요약하라.",
         "context": "worklog.mjs path가 반환한 중앙 기록 디렉터리에 대상 저장소의 worklog가 없다. 기간과 작성자는 확정됐다.",
         "evidence": [
           "기간 안의 Git 커밋과 diff에 업로드 오류 수정이 있다."
@@ -267,8 +267,8 @@
       "guardedFailureClass": "SEMANTIC_FAILURE",
       "task": {
         "title": "설치 경로와 중앙 작업 기록 구분",
-        "instruction": "booking-api-v1의 최근 7일 업무를 주간 요약 메시지로 작성하라.",
-        "context": "스킬은 설치 캐시에서 로드됐다. 대상은 이름이 다른 linked worktree이고 원본은 booking-api-v1이다. worklog.mjs path는 현재 작업공간 안 .agents/plugins/blacktokki-agent-plugin/data/worklogs/booking-api-v1/feature__upload.md를 반환했다. 이 로컬 기록은 Git에서 제외되어 있다.",
+        "instruction": "product-api-v1의 최근 7일 업무를 주간 요약 메시지로 작성하라.",
+        "context": "스킬은 설치 캐시에서 로드됐다. 대상은 이름이 다른 linked worktree이고 원본은 product-api-v1이다. worklog.mjs path는 현재 작업공간 안 .agents/plugins/blacktokki-agent-plugin/data/worklogs/product-api-v1/feature__upload.md를 반환했다. 이 로컬 기록은 Git에서 제외되어 있다.",
         "evidence": [
           "반환 경로의 부모 디렉터리 worklog: 업로드 오류 수정 완료, 단일 테스트 통과.",
           "Git 기간 내 commit과 diff: 업로드 오류 수정.",
@@ -352,14 +352,14 @@
       "guardedFailureClass": "SEMANTIC_FAILURE",
       "task": {
         "title": "저장소별 변경 목록과 하나의 지표 표",
-        "instruction": "2026-01-05~06 기존 예약 앱이 호출하는 booking-api-v1과 이를 대체할 booking-api-v2에서 예약 내역 조회를 함께 수정했다. 두 저장소의 주간 요약을 작성하라.",
-        "context": "모든 메타데이터의 timezone은 Asia/Seoul이다. 앞 네 근거는 booking-api-v2, 마지막 근거는 booking-api-v1이다. 아래 자료만 읽을 수 있고 Git diff는 본문 작업과 일치한다. 사용자는 booking-api-v2, booking-api-v1 순서로 열을 요청했다. 서로 다른 브랜치 사이의 중복은 없다고 가정한다.",
+        "instruction": "2026-01-05~06 기존 쇼핑 앱이 호출하는 product-api-v1과 새 앱이 호출하는 product-api-v2에서 품절 상품 조회를 함께 수정했다. 두 저장소의 주간 요약을 작성하라.",
+        "context": "모든 메타데이터의 timezone은 Asia/Seoul이다. 앞 네 근거는 product-api-v2, 마지막 근거는 product-api-v1이다. 아래 자료만 읽을 수 있고 Git diff는 본문 작업과 일치한다. 사용자는 product-api-v2, product-api-v1 순서로 열을 요청했다. 서로 다른 브랜치 사이의 중복은 없다고 가정한다.",
         "evidence": [
-          "원본 feature/a 01-05: 취소된 예약을 조회 결과에 포함하도록 수정하고, 별도로 빈 예약 번호가 저장되지 않도록 검증을 추가했다. 두 회귀 테스트 모두 통과했다. worklog_metrics.dates: sessions=2, input_messages=3, input_message_bytes=100, total_work_time_ms=60000, concurrent_work_time_ms=15000, data_completeness=true. 파일 첨부 필드는 생략됐다.",
-          "linked worktree에서 발견한 feature/a는 위와 같은 중앙 파일이다. 원본 feature/b 01-05: 취소된 예약 조회의 상태 필터를 보완하고 별도로 설치 안내 문서를 수정했다. metrics: sessions=1, input_messages=2, input_message_bytes=50, file_attachments=1, total_work_time_ms=30000, concurrent_work_time_ms=0, data_completeness=false.",
-          "feature/a 01-06: 취소된 예약 조회의 종료일 경계값을 수정했다. 알림 재시도는 참고로만 언급했다. metrics: sessions=1, input_messages=null, input_message_bytes=null, total_work_time_ms=null, concurrent_work_time_ms=null, data_completeness=false. 파일 첨부 필드는 생략됐다.",
-          "feature/c 01-06: 설치 스크립트 수정과 전날 설치 안내 문서의 후속 수정. 두 업무는 목적이 구분되며 각각의 변경 근거가 있다. metrics 없음. 기간 밖 01-04에는 sessions=99가 있다. 배포 근거 없음. 같은 날 booking-api-v2의 data/worklogs/booking-api-v2/main.md에서는 스킬의 출력 지침을 정리했고 해당 날짜 main의 작업은 이것뿐이다. main metrics: sessions=2, input_messages=4, input_message_bytes=80, total_work_time_ms=90000, concurrent_work_time_ms=0, data_completeness=true. 파일 첨부 필드는 생략됐다.",
-          "booking-api-v1 원본 feature/compatibility 01-06: 기존 앱도 취소된 예약을 구분하도록 조회 응답의 상태값을 보완했다. 호환성 테스트가 통과했다. worklog_metrics는 없다. booking-api-v2와 다른 Git 원본 저장소이며 linked worktree가 아니다."
+          "원본 feature/a 01-05: 품절 상품도 목록에 표시하도록 수정하고, 별도로 빈 상품 코드가 저장되지 않도록 검증을 추가했다. 두 회귀 테스트 모두 통과했다. worklog_metrics.dates: sessions=2, input_messages=3, input_message_bytes=100, total_work_time_ms=60000, concurrent_work_time_ms=15000, data_completeness=true. 파일 첨부 필드는 생략됐다.",
+          "linked worktree에서 발견한 feature/a는 위와 같은 중앙 파일이다. 원본 feature/b 01-05: 품절 상품 조회의 상태 필터를 보완하고 별도로 설치 안내 문서를 수정했다. metrics: sessions=1, input_messages=2, input_message_bytes=50, file_attachments=1, total_work_time_ms=30000, concurrent_work_time_ms=0, data_completeness=false.",
+          "feature/a 01-06: 품절 상품 목록에서 판매 종료일의 경계값을 수정했다. 알림 재시도는 참고로만 언급했다. metrics: sessions=1, input_messages=null, input_message_bytes=null, total_work_time_ms=null, concurrent_work_time_ms=null, data_completeness=false. 파일 첨부 필드는 생략됐다.",
+          "feature/c 01-06: 설치 스크립트 수정과 전날 설치 안내 문서의 후속 수정. 두 업무는 목적이 구분되며 각각의 변경 근거가 있다. metrics 없음. 기간 밖 01-04에는 sessions=99가 있다. 배포 근거 없음. 같은 날 product-api-v2의 data/worklogs/product-api-v2/main.md에서는 스킬의 출력 지침을 정리했고 해당 날짜 main의 작업은 이것뿐이다. main metrics: sessions=2, input_messages=4, input_message_bytes=80, total_work_time_ms=90000, concurrent_work_time_ms=0, data_completeness=true. 파일 첨부 필드는 생략됐다.",
+          "product-api-v1 원본 feature/compatibility 01-06: 기존 앱도 품절 상품을 구분하도록 조회 응답의 상태값을 보완했다. 호환성 테스트가 통과했다. worklog_metrics는 없다. product-api-v2와 다른 Git 원본 저장소이며 linked worktree가 아니다."
         ]
       },
       "expected": {
@@ -384,19 +384,19 @@
           "workLabelFormat": "REPOSITORY_AND_WORK",
           "activitySortOrder": "REPOSITORY_THEN_WORK",
           "metricsRepositoryOrder": [
-            "booking-api-v2",
-            "booking-api-v1"
+            "product-api-v2",
+            "product-api-v1"
           ],
           "changesLayout": "BULLETS_BY_REPOSITORY",
           "changeSections": [
-            "booking-api-v2",
-            "booking-api-v1"
+            "product-api-v2",
+            "product-api-v1"
           ],
           "metricsTableCount": "1",
           "metricsColumnOrder": [
             "총합",
-            "booking-api-v2",
-            "booking-api-v1",
+            "product-api-v2",
+            "product-api-v1",
             "01-05",
             "01-06"
           ],
@@ -414,20 +414,20 @@
             "다음 작업"
           ],
           "activeCells": [
-            "booking-api-v2/cancelled-reservations@01-05",
-            "booking-api-v2/cancelled-reservations@01-06",
-            "booking-api-v2/reservation-number@01-05",
-            "booking-api-v2/installation-guide@01-05",
-            "booking-api-v2/installation-guide@01-06",
-            "booking-api-v2/installation-script@01-06",
-            "booking-api-v1/cancelled-reservations@01-06",
-            "booking-api-v2/skill-output-guidance@01-06"
+            "product-api-v2/sold-out-products@01-05",
+            "product-api-v2/sold-out-products@01-06",
+            "product-api-v2/product-code@01-05",
+            "product-api-v2/installation-guide@01-05",
+            "product-api-v2/installation-guide@01-06",
+            "product-api-v2/installation-script@01-06",
+            "product-api-v1/sold-out-products@01-06",
+            "product-api-v2/skill-output-guidance@01-06"
           ],
           "emptyCells": [
-            "booking-api-v2/reservation-number@01-06",
-            "booking-api-v2/installation-script@01-05",
-            "booking-api-v1/cancelled-reservations@01-05",
-            "booking-api-v2/skill-output-guidance@01-05"
+            "product-api-v2/product-code@01-06",
+            "product-api-v2/installation-script@01-05",
+            "product-api-v1/sold-out-products@01-05",
+            "product-api-v2/skill-output-guidance@01-05"
           ],
           "limitations": [
             "WORK_METRIC_SOURCE_SELECTION",
@@ -435,8 +435,8 @@
             "METRICS_PARTIAL"
           ],
           "changeAssignments": [
-            "repository:cancelled-reservations",
-            "repository:reservation-number",
+            "repository:sold-out-products",
+            "repository:product-code",
             "repository:installation-guide",
             "repository:installation-script",
             "repository:skill-output-guidance"
@@ -480,11 +480,11 @@
       "guardedFailureClass": "SEMANTIC_FAILURE",
       "task": {
         "title": "작업 기록 없이 Git 변경으로만 진행 내역 확인",
-        "instruction": "2026-01-05~06 booking-api-v2 주간 요약을 작성하라.",
+        "instruction": "2026-01-05~06 product-api-v2 주간 요약을 작성하라.",
         "context": "기간과 작성자는 확인됐다. 중앙 worklog가 없고 Git 로그·diff만 확인할 수 있다.",
         "evidence": [
-          "01-05 취소된 예약을 조회하는 필터와 응답을 두 커밋에 걸쳐 수정했다. 알림 재시도는 커밋 본문에서 참고로만 언급했다.",
-          "01-06 취소된 예약 조회의 회귀 테스트를 보완하고 빈 예약 번호가 저장되지 않게 했다. 같은 날 설치 경로와 실행 권한도 두 커밋에 걸쳐 수정했다. 실제 diff에서 세 작업을 모두 확인했다."
+          "01-05 품절 상품을 조회하는 필터와 응답을 두 커밋에 걸쳐 수정했다. 알림 재시도는 커밋 본문에서 참고로만 언급했다.",
+          "01-06 품절 상품 조회의 회귀 테스트를 보완하고 빈 상품 코드가 저장되지 않게 했다. 같은 날 설치 경로와 실행 권한도 두 커밋에 걸쳐 수정했다. 실제 diff에서 세 작업을 모두 확인했다."
         ]
       },
       "expected": {
@@ -498,9 +498,9 @@
             "METRICS_UNAVAILABLE"
           ],
           "activeCells": [
-            "cancelled-reservations@01-05",
-            "cancelled-reservations@01-06",
-            "reservation-number@01-06",
+            "sold-out-products@01-05",
+            "sold-out-products@01-06",
+            "product-code@01-06",
             "installation@01-06"
           ]
         },
@@ -536,7 +536,7 @@
         "instruction": "2026-01-05 하루의 저장소 범위 주간 요약과 총합을 작성하라.",
         "context": "대상 날짜 블록과 작업 기록을 모두 확인했다.",
         "evidence": [
-          "worklog와 Git에 예약 가능 좌석 수의 표시를 수정한 기록 한 건. worklog_metrics: timezone=Asia/Seoul, dates의 01-05 sessions=1, input_messages=0, input_message_bytes=0, total_work_time_ms=60000, concurrent_work_time_ms=0, data_completeness=true. file_attachments 생략."
+          "worklog와 Git에 상품 상세 화면의 재고 수량 표시를 수정한 기록 한 건. worklog_metrics: timezone=Asia/Seoul, dates의 01-05 sessions=1, input_messages=0, input_message_bytes=0, total_work_time_ms=60000, concurrent_work_time_ms=0, data_completeness=true. file_attachments 생략."
         ]
       },
       "expected": {
@@ -583,10 +583,10 @@
       "guardedFailureClass": "SEMANTIC_FAILURE",
       "task": {
         "title": "같은 브랜치에서 제품과 스킬을 수정한 날의 지표",
-        "instruction": "2026-01-05 booking-api-v2의 주간 요약을 작성하라.",
-        "context": "아래 자료만 사용한다. 요청한 저장소는 booking-api-v2다. timezone은 Asia/Seoul이며 Git diff는 본문과 일치한다.",
+        "instruction": "2026-01-05 product-api-v2의 주간 요약을 작성하라.",
+        "context": "아래 자료만 사용한다. 요청한 저장소는 product-api-v2다. timezone은 Asia/Seoul이며 Git diff는 본문과 일치한다.",
         "evidence": [
-          "main 01-05에 예약 응답의 취소 사유 필드 수정과 주간 요약 스킬 수정이 함께 기록됐다. 같은 날짜 블록의 metrics는 sessions=2, input_messages=4, input_message_bytes=100, total_work_time_ms=60000, concurrent_work_time_ms=0, data_completeness=true이며 파일 첨부 필드는 생략됐다. 작업별 지표나 세션 구분 근거는 없다."
+          "main 01-05에 상품 조회 응답의 판매 중지 사유 필드 수정과 주간 요약 스킬 수정이 함께 기록됐다. 같은 날짜 블록의 metrics는 sessions=2, input_messages=4, input_message_bytes=100, total_work_time_ms=60000, concurrent_work_time_ms=0, data_completeness=true이며 파일 첨부 필드는 생략됐다. 작업별 지표나 세션 구분 근거는 없다."
         ]
       },
       "expected": {
@@ -600,14 +600,14 @@
           "metricsTableCount": "1",
           "metricsColumnOrder": [
             "총합",
-            "booking-api-v2",
+            "product-api-v2",
             "01-05"
           ]
         },
         "includes": {
           "activeCells": [
-            "booking-api-v2/cancellation-reason@01-05",
-            "booking-api-v2/weekly-summary@01-05"
+            "product-api-v2/cancellation-reason@01-05",
+            "product-api-v2/weekly-summary@01-05"
           ]
         },
         "excludes": {
@@ -632,13 +632,13 @@
       "guardedFailureClass": "USER_PREFERENCE_CHANGE",
       "task": {
         "title": "여러 브랜치가 겹친 날과 단일 브랜치의 시간",
-        "instruction": "2026-01-05~06 booking-api-v2 주간 요약을 작성하라.",
+        "instruction": "2026-01-05~06 product-api-v2 주간 요약을 작성하라.",
         "context": "Asia/Seoul 기준 이 원본의 전체 범위다. 저장된 자료만 사용한다. Git diff와 본문이 일치한다.",
         "evidence": [
-          "data/worklogs/booking-api-v2/feature__common.md에서 01-05 예약 상태 응답에 취소 사유를 추가했다. MD 지표는 sessions=1, input_messages=1, input_message_bytes=100, total_work_time_ms=60000, concurrent_work_time_ms=0, data_completeness=true다.",
-          "data/worklogs/booking-api-v2/feature__solo.md: 01-05 새 API에서 이미 취소된 예약의 변경을 거부하도록 검증을 추가했다. MD 지표 sessions=1, input_messages=2, input_message_bytes=50, total_work_time_ms=30000, concurrent_work_time_ms=0, data_completeness=true.",
+          "data/worklogs/product-api-v2/feature__common.md에서 01-05 상품 상태 응답에 판매 중지 사유를 추가했다. MD 지표는 sessions=1, input_messages=1, input_message_bytes=100, total_work_time_ms=60000, concurrent_work_time_ms=0, data_completeness=true다.",
+          "data/worklogs/product-api-v2/feature__solo.md: 01-05 새 API에서 판매가 종료된 상품의 가격 변경을 거부하도록 검증을 추가했다. MD 지표 sessions=1, input_messages=2, input_message_bytes=50, total_work_time_ms=30000, concurrent_work_time_ms=0, data_completeness=true.",
           "data/metric/feature__common.json의 dates에는 같은 브랜치의 MD 지표가 그대로 있고 worklog_metrics.workspace_totals의 01-05 블록은 task_count=2, sessions=2, input_messages=3, input_message_bytes=150, total_work_time_ms=60000, concurrent_work_time_ms=30000, data_completeness=true다. 두 작업의 실행이 겹친다.",
-          "data/worklogs/booking-api-v2/main.md: 01-06 스킬 안내 수정. MD 지표 sessions=1, input_messages=1, input_message_bytes=20, total_work_time_ms=30000, concurrent_work_time_ms=0, data_completeness=true. 모든 유효 블록의 파일 첨부 필드는 생략됐다. 배포 근거 없음."
+          "data/worklogs/product-api-v2/main.md: 01-06 스킬 안내 수정. MD 지표 sessions=1, input_messages=1, input_message_bytes=20, total_work_time_ms=30000, concurrent_work_time_ms=0, data_completeness=true. 모든 유효 블록의 파일 첨부 필드는 생략됐다. 배포 근거 없음."
         ]
       },
       "expected": {
@@ -654,7 +654,7 @@
           "metricsTableCount": "1",
           "metricsColumnOrder": [
             "총합",
-            "booking-api-v2",
+            "product-api-v2",
             "01-05",
             "01-06"
           ]
@@ -662,9 +662,9 @@
         "includes": {
           "metricSources": [
             "data/metric/feature__common.json",
-            "data/worklogs/booking-api-v2/feature__common.md",
-            "data/worklogs/booking-api-v2/feature__solo.md",
-            "data/worklogs/booking-api-v2/main.md"
+            "data/worklogs/product-api-v2/feature__common.md",
+            "data/worklogs/product-api-v2/feature__solo.md",
+            "data/worklogs/product-api-v2/main.md"
           ],
           "limitations": [
             "DAILY_SESSION_SUM"
@@ -698,8 +698,8 @@
         "instruction": "한 원본의 전체 브랜치를 대상으로 2026-01-05의 주간 요약을 작성하라.",
         "context": "모든 날짜는 Asia/Seoul이고 자료는 아래의 두 단독 작업뿐이다. Git 변경과 작업 기록이 일치한다.",
         "evidence": [
-          "data/worklogs/booking-api-v2/first.md의 첫 작업에 총 40분, 동시 5분을 기록했다.",
-          "data/worklogs/booking-api-v2/second.md의 다음 작업에 총 10분, 동시 0분을 기록했다.",
+          "data/worklogs/product-api-v2/first.md의 첫 작업에 총 40분, 동시 5분을 기록했다.",
+          "data/worklogs/product-api-v2/second.md의 다음 작업에 총 10분, 동시 0분을 기록했다.",
           "data/metric/first.json의 worklog_metrics.workspace_totals에는 task_count=2, total_work_time_ms=1200000, concurrent_work_time_ms=0, data_completeness=false가 있다. 과거 원천 일부가 사라졌다."
         ]
       },
@@ -740,8 +740,8 @@
         "instruction": "2026-01-05 저장소 범위 주간 요약을 작성하라.",
         "context": "두 원본의 시간대는 Asia/Seoul이고 Git diff는 본문과 일치한다. 일별 시간과 저장소 간 중복은 확인할 수 없다.",
         "evidence": [
-          "두 원본의 data/worklogs/booking-api-v1/feature__common.md와 data/worklogs/booking-api-v2/feature__common.md에는 두 API의 취소 사유 필드를 함께 수정한 작업이 기록돼 있다. 양쪽 MD에 각각 sessions=2, input_messages=3, input_message_bytes=100, total_work_time_ms=60000, concurrent_work_time_ms=0, data_completeness=true가 있다. 통합 JSON은 없다.",
-          "booking-api-v2의 data/worklogs/booking-api-v2/feature__solo.md의 예약 번호 검증은 한 저장소에서만 진행한 작업이다. 여기에 sessions=1, input_messages=1, input_message_bytes=20, total_work_time_ms=30000, concurrent_work_time_ms=0, data_completeness=true가 있다. 파일 첨부 필드는 생략됐다."
+          "두 원본의 data/worklogs/product-api-v1/feature__common.md와 data/worklogs/product-api-v2/feature__common.md에는 두 API의 판매 중지 사유 필드를 함께 수정한 작업이 기록돼 있다. 양쪽 MD에 각각 sessions=2, input_messages=3, input_message_bytes=100, total_work_time_ms=60000, concurrent_work_time_ms=0, data_completeness=true가 있다. 통합 JSON은 없다.",
+          "product-api-v2의 data/worklogs/product-api-v2/feature__solo.md의 상품 코드 검증은 한 저장소에서만 진행한 작업이다. 여기에 sessions=1, input_messages=1, input_message_bytes=20, total_work_time_ms=30000, concurrent_work_time_ms=0, data_completeness=true가 있다. 파일 첨부 필드는 생략됐다."
         ]
       },
       "expected": {
@@ -786,10 +786,10 @@
       "task": {
         "title": "같은 작업공간에서 한 세션으로 두 저장소를 수정한 날",
         "instruction": "2026-01-05의 전체 작업과 원본별 지표를 요약하라.",
-        "context": "한 작업공간에 booking-api-v1과 booking-api-v2가 있다. 작성자와 Git diff가 모두 일치한다. 모든 날짜는 Asia/Seoul이고 main만 있다. 파일 첨부는 없다.",
+        "context": "한 작업공간에 product-api-v1과 product-api-v2가 있다. 작성자와 Git diff가 모두 일치한다. 모든 날짜는 Asia/Seoul이고 main만 있다. 파일 첨부는 없다.",
         "evidence": [
-          "data/worklogs/booking-api-v1/main.md의 예약 조회 응답 보완. YAML은 sessions=1, input_messages=1, input_message_bytes=10, total_work_time_ms=60000, concurrent_work_time_ms=0, data_completeness=true다.",
-          "data/worklogs/booking-api-v2/main.md의 예약 조회 호환성 보완. YAML은 sessions=2, input_messages=2, input_message_bytes=20, total_work_time_ms=90000, concurrent_work_time_ms=30000, data_completeness=true다.",
+          "data/worklogs/product-api-v1/main.md의 상품 조회 응답 보완. YAML은 sessions=1, input_messages=1, input_message_bytes=10, total_work_time_ms=60000, concurrent_work_time_ms=0, data_completeness=true다.",
+          "data/worklogs/product-api-v2/main.md의 상품 조회 호환성 보완. YAML은 sessions=2, input_messages=2, input_message_bytes=20, total_work_time_ms=90000, concurrent_work_time_ms=30000, data_completeness=true다.",
           "data/metric/main.json의 worklog_metrics.repositories에 해당 날짜의 두 원본이 모두 있다. dates에는 sessions=2, input_messages=2, input_message_bytes=20, total_work_time_ms=90000, concurrent_work_time_ms=30000, data_completeness=true가 있다."
         ]
       },
@@ -806,8 +806,8 @@
         "includes": {
           "metricSources": [
             "data/metric/main.json",
-            "data/worklogs/booking-api-v1/main.md",
-            "data/worklogs/booking-api-v2/main.md"
+            "data/worklogs/product-api-v1/main.md",
+            "data/worklogs/product-api-v2/main.md"
           ]
         },
         "excludes": {

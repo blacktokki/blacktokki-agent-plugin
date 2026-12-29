@@ -9,7 +9,7 @@ import { checkWorklogCoverage, validateDocsLinks, validateWorklog, validateWorkl
 
 test("worklog 파일명은 슬래시만 __로 바꾸고 다른 문자를 그대로 보존한다", () => {
   for (const [branch, filename] of [
-    ["feature/seat-map,filters", "feature__seat-map,filters.md"],
+    ["feature/stock-list,filters", "feature__stock-list,filters.md"],
     ["feature/한글+50%#값(검증);&=", "feature__한글+50%#값(검증);&=.md"],
     ["feature/literal%2C", "feature__literal%2C.md"],
   ]) {
@@ -58,7 +58,7 @@ const branch = "feature/example";
 function fixture(t) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "worklog-workflow-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const repository = join(root, "booking-api-v2");
+  const repository = join(root, "product-api-v2");
   const previous = process.env.BLACKTOKKI_WORKSPACE;
   process.env.BLACKTOKKI_WORKSPACE = repository;
   t.after(() => { if (previous === undefined) delete process.env.BLACKTOKKI_WORKSPACE; else process.env.BLACKTOKKI_WORKSPACE = previous; });
@@ -74,7 +74,7 @@ function fixture(t) {
   git("add", "src/app.py", ".gitignore");
   git("commit", "-qm", "Initial source");
   git("checkout", "-b", branch);
-  const central = join(plugin, "data", "worklogs"), worklogs = join(central, "booking-api-v2");
+  const central = join(plugin, "data", "worklogs"), worklogs = join(central, "product-api-v2");
   const path = join(worklogs, worklogFilename(branch));
   return { root, repository, plugin, central, worklogs, path, git };
 }
@@ -252,8 +252,8 @@ test("본문 링크는 worklogs 밖이나 링크를 통해 연결할 수 없다"
   writeFileSync(outside, "# Worklog: other\n\n## 2026-09-22 이전 작업\n");
   fileLink(outside, join(f.worklogs, "redirected.md"));
   await assert.rejects(validateWorklogLinks("[이전](redirected.md#2026-09-22-이전-작업)", f.path), /실제 파일/u);
-  symlinkSync(f.worklogs, join(f.worklogs, "booking-api-v1"), "junction");
-  await assert.rejects(validateWorklogLinks("[이전](booking-api-v1/redirected.md#2026-09-22-이전-작업)", f.path), /실제 디렉터리/u);
+  symlinkSync(f.worklogs, join(f.worklogs, "product-api-v1"), "junction");
+  await assert.rejects(validateWorklogLinks("[이전](product-api-v1/redirected.md#2026-09-22-이전-작업)", f.path), /실제 디렉터리/u);
 });
 
 test("공개 문서와 로컬 기록의 링크는 각 문서 루트에서만 검증한다", async (t) => {
@@ -268,7 +268,7 @@ test("공개 문서와 로컬 기록의 링크는 각 문서 루트에서만 검
   writeFileSync(join(f.worklogs, "references/guide.md"), content);
   assert.equal(await validateWorklogLinks(`${document(["src/app.py"])}\n[문서](references/guide.md) [결정](references/guide.md#decision-1) [제목](#변경-사항)`, f.path), 3);
   assert.equal(await validateDocsLinks(`${content}\n[결정](guide.md#decision-1) [기준](#세부-기준)`, path, docs), 2);
-  await assert.rejects(validateDocsLinks("[작업](../../../data/worklogs/booking-api-v2/feature__example.md)", path, docs), /docs 범위/u);
+  await assert.rejects(validateDocsLinks("[작업](../../../data/worklogs/product-api-v2/feature__example.md)", path, docs), /docs 범위/u);
   await assert.rejects(validateWorklogLinks("[문서](../../../docs/decisions/nested/guide.md)", f.path), /worklogs 범위/u);
   await assert.rejects(validateDocsLinks(`${content}\n[없는 제목](#없는-기준)`, path, docs), /앵커/u);
   await assert.rejects(validateDocsLinks("[문서](guide.md#decision-2)", path, docs), /앵커/u);
@@ -341,7 +341,7 @@ test("새 clone에 로컬 worklog가 없어도 이미 커밋된 브랜치 소스
   const f = fixture(t);
   writeFileSync(join(f.repository, "src", "app.py"), "value = 2\n");
   f.git("commit", "-qam", "Committed branch source");
-  const clone = join(f.root, "fresh", "booking-api-v2");
+  const clone = join(f.root, "fresh", "product-api-v2");
   mkdirSync(join(f.root, "fresh"));
   execFileSync("git", ["clone", "-q", f.repository, clone], { stdio: "pipe" });
   assert.equal((await checkWorklogCoverage(clone)).reason, "NO_UNCOMMITTED_SOURCE_CHANGES");
@@ -380,7 +380,7 @@ test("원본의 저장소별 기록 폴더를 직접 연결하면 작업 트리�
   writeFileSync(f.path, document(["src/app.py"]) + "- [기준](guide.md#guide)\n");
   const central = join(f.root, ".agents/plugins/blacktokki-agent-plugin/data/worklogs");
   mkdirSync(central, { recursive: true });
-  const alias = join(central, "booking-api-v2");
+  const alias = join(central, "product-api-v2");
   symlinkSync(process.platform === "win32" ? f.worklogs : relative(central, f.worklogs), alias, "junction");
   const run = (action) => JSON.parse(execFileSync(process.execPath,
     [cli, action, tree, "--workspace", f.root], { encoding: "utf8" }));
@@ -400,8 +400,8 @@ test("다른 원본의 동명 기록과 연쇄 링크, 끊어진 링크, 원본 
   writeWorklog(f, ["src/app.py"]);
   const central = join(f.root, ".agents/plugins/blacktokki-agent-plugin/data/worklogs");
   mkdirSync(central, { recursive: true });
-  const alias = join(central, "booking-api-v2");
-  const clone = join(f.root, "other/booking-api-v2");
+  const alias = join(central, "product-api-v2");
+  const clone = join(f.root, "other/product-api-v2");
   execFileSync("git", ["init", "-q", "-b", "main", clone]);
   const cloneLogs = worklogTarget(clone, "main", clone).path;
   mkdirSync(join(cloneLogs, ".."), { recursive: true });

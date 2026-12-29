@@ -89,6 +89,8 @@ test("상위 작업공간의 경로와 양식을 제공하고 에이전트가 �
   assert.equal(target.header, "# Worklog: feature/log");
   assert.match(target.entryTemplate, /^## YYYY-MM-DD /u);
   assert.match(target.entryTemplate, /### 변경 사항.*`.+`.*### 검증 결과/su);
+  assert.match(target.guidance, /링크.*표시명만으로.*구별/u);
+  assert.match(target.guidance, /다른 기록.*원문.*수식어.*평문/u);
   assert.equal(cli("check").status, "SKIPPED");
   assert.match(tool("worklog_check", args, true), /ENOENT|기록/u);
   assert.equal(existsSync(join(workspace, ".agents")), false);

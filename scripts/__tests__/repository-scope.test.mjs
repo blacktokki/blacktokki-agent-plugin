@@ -31,17 +31,17 @@ async function fixture(t, name, worktreeName) {
   return { root, original, tree, data, name };
 }
 
-test("booking-api-v1 원본의 worktree 이름이 booking-api-v2여도 booking-api-v1 기록 경계를 사용한다", async (t) => {
-  const f = await fixture(t, "booking-api-v1", "booking-api-v2");
-  assert.equal(resolveRepositoryIdentity(f.tree).name, "booking-api-v1");
+test("product-api-v1 원본의 worktree 이름이 product-api-v2여도 product-api-v1 기록 경계를 사용한다", async (t) => {
+  const f = await fixture(t, "product-api-v1", "product-api-v2");
+  assert.equal(resolveRepositoryIdentity(f.tree).name, "product-api-v1");
   assert.equal(worklogDirectory(f.tree), join(f.data, "data", "worklogs", f.name));
   assert.equal(worklogTarget(f.tree).path, join(f.data, "data", "worklogs", f.name, "feature__linked.md"));
   await writeFile(join(f.tree, "changed.py"), "value = 1\n");
   await assert.rejects(checkWorklogCoverage(f.tree), /worklog|ENOENT/u);
 });
 
-test("booking-api-v2의 임의 이름 linked worktree는 원본의 중앙 기록을 공유한다", async (t) => {
-  const f = await fixture(t, "booking-api-v2", "custom-task");
+test("product-api-v2의 임의 이름 linked worktree는 원본의 중앙 기록을 공유한다", async (t) => {
+  const f = await fixture(t, "product-api-v2", "custom-task");
   const identity = resolveRepositoryIdentity(f.tree);
   assert.equal(identity.originalRoot, f.original);
   assert.equal(identity.root, f.tree);
@@ -54,8 +54,8 @@ test("booking-api-v2의 임의 이름 linked worktree는 원본의 중앙 기록
 
 test("서로 다른 Git 원본에서 설치 전에도 스냅샷과 기록 경로를 읽는다", async (t) => {
   const cli = join(pluginSource, "scripts", "snapshot-repository.mjs");
-  for (const name of ["booking-web", "booking-android", "booking-ios", "도구 Kit_v2.0"]) {
-    const f = await fixture(t, name, "booking-api-v2");
+  for (const name of ["shop-web", "shop-android", "shop-ios", "도구 Kit_v2.0"]) {
+    const f = await fixture(t, name, "product-api-v2");
     await writeFile(join(f.tree, "changed.txt"), "review");
     const snapshot = JSON.parse(execFileSync(process.execPath, [cli, f.tree], { encoding: "utf8" }));
     assert.equal(snapshot.repositoryName.normalize(), name);
@@ -70,7 +70,7 @@ test("서로 다른 Git 원본에서 설치 전에도 스냅샷과 기록 경로
 });
 
 test("작업 트리 이름과 무관하게 원본을 확인하고 Git 밖에서는 실행을 거부한다", async (t) => {
-  const f = await fixture(t, "outside", "booking-api-v2");
+  const f = await fixture(t, "outside", "product-api-v2");
   const nested = join(f.tree, "nested");
   await mkdir(nested);
   assert.equal(resolveRepositoryIdentity(nested).name, "outside");
@@ -97,7 +97,7 @@ test("스냅샷과 기록은 호출자의 브랜치와 인덱스 대신 지정�
 });
 
 test("작업공간의 중앙 기록 경로에 심볼릭 링크를 허용하지 않는다", async (t) => {
-  const f = await fixture(t, "booking-api-v2", "custom-task");
+  const f = await fixture(t, "product-api-v2", "custom-task");
   const redirected = join(f.root, "redirected-plugin");
   await mkdir(redirected);
   await mkdir(join(f.original, ".agents/plugins"), { recursive: true });
@@ -124,7 +124,7 @@ async function cachedCli(f) {
 }
 
 test("설치 캐시에서 실행한 path CLI도 Git 원본의 작업공간을 선택한다", async (t) => {
-  const f = await fixture(t, "booking-api-v2", "custom-task");
+  const f = await fixture(t, "product-api-v2", "custom-task");
   const output = execFileSync(process.execPath, [await cachedCli(f), "path", f.tree], { encoding: "utf8" });
   const target = JSON.parse(output);
   assert.equal(target.path, join(f.data, "data", "worklogs", f.name, "feature__linked.md"));

@@ -28,7 +28,7 @@ test("민감정보는 확정 차단과 문맥 검토 대상으로 분리한다",
 });
 
 test("저장소 snapshot 비교는 구현 범위와 Git 불변 조건을 검사한다", async () => {
-  const repository = join(await mkdtemp(join(tmpdir(), "snapshot-")), "booking-api-v2");
+  const repository = join(await mkdtemp(join(tmpdir(), "snapshot-")), "product-api-v2");
   execFileSync("git", ["init", "-q", repository]);
   execFileSync("git", ["-C", repository, "config", "user.email", "test@example.invalid"]);
   execFileSync("git", ["-C", repository, "config", "user.name", "Test"]);
