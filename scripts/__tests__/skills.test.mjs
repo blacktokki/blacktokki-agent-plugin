@@ -145,7 +145,8 @@ test("Agent Plugins 1.0.0의 루트 manifest 하나로 패키지를 노출한다
     await assert.rejects(lstat(join(root, path)), { code: "ENOENT" });
   }
   const marketplace = JSON.parse(await readFile(join(root, ".agents", "plugins", "marketplace.json"), "utf8"));
-  assert.equal(marketplace.name, "blacktokki-agents");
+  assert.equal(marketplace.name, "blacktokki");
+  assert.equal(marketplace.interface.displayName, "Blacktokki");
   assert.equal(marketplace.plugins.length, 1);
   assert.equal(marketplace.plugins[0].name, manifest.name);
   assert.deepEqual(marketplace.plugins[0].source, { source: "local", path: "./" });

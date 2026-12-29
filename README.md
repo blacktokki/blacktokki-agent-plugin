@@ -23,7 +23,7 @@ Codex에서 Git 저장소를 열고 구현 방안을 비교하거나, 변경한 
 npx plugins add blacktokki/blacktokki-agent-plugin --target codex
 ```
 
-[설치 도구](https://github.com/vercel-labs/plugins)가 사용자 설정에 `blacktokki-agent-plugin@blacktokki-agents`를 등록합니다. Codex를 다시 시작하면 같은 사용자 프로필로 여는 모든 프로젝트의 일반 세션에서 내장 스킬 세 개와 작업 기록용 로컬 MCP 서버를 사용할 수 있습니다. 프로젝트에 플러그인을 복사하거나 설정 파일과 스킬 링크를 만들 필요가 없습니다.
+[설치 도구](https://github.com/vercel-labs/plugins)가 사용자 설정에 `blacktokki-agent-plugin@blacktokki`를 등록합니다. 마켓플레이스 표시 이름은 `Blacktokki`입니다. Codex를 다시 시작하면 같은 사용자 프로필로 여는 모든 프로젝트의 일반 세션에서 내장 스킬 세 개와 작업 기록용 로컬 MCP 서버를 사용할 수 있습니다. 프로젝트에 플러그인을 복사하거나 설정 파일과 스킬 링크를 만들 필요가 없습니다.
 
 ### 첫 요청
 
@@ -148,7 +148,7 @@ flowchart TB
 
 ## 문제 해결
 
-- **내장 스킬이 보이지 않아요.** 사용자 설정에서 `blacktokki-agent-plugin@blacktokki-agents`가 켜져 있는지 확인한 뒤 Codex를 다시 시작하세요.
+- **내장 스킬이 보이지 않아요.** 사용자 설정에서 `blacktokki-agent-plugin@blacktokki`가 켜져 있는지 확인한 뒤 Codex를 다시 시작하세요.
 - **소스를 수정했는데 기록이 없어요.** 새 세션에서 `write-worklog`의 두 도구가 보이는지, Node.js와 Git을 실행할 수 있는지 확인하세요. 에이전트에 “이번 변경을 브랜치 작업 기록에 추가하고 검증해 줘”라고 요청하면 됩니다. Git 관리 대상이면 기록을 쓰기 전에 [작업 기록과 통합 지표 폴더](#프로젝트에-생기는-파일)를 모두 Git에서 제외해야 합니다.
 - **외부 스킬을 받지 못했어요.** `npx` 실행 여부와 npm, GitHub 연결과 쓰기 권한을 확인한 뒤 같은 요청을 다시 보내세요. 같은 이름의 폴더나 심볼릭 링크가 있다면 내용을 확인하고 백업하세요. 계속 실패하면 [외부 스킬 확인](#외부-스킬-확인)을 참고하세요.
 - **업데이트하고 싶어요.** [설치 명령](#사용자-단위-설치)을 다시 실행해 사용자 설치본을 갱신하고 Codex를 다시 시작하세요. 작업공간의 기록과 외부 스킬은 유지됩니다.

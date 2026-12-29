@@ -15,6 +15,7 @@ test("설치 도구와 에이전트가 같은 이름과 경로로 플러그인�
   const cli = JSON.parse(read("marketplace.json"));
   const catalog = JSON.parse(read(".agents/plugins/marketplace.json"));
   assert.equal(cli.name, catalog.name);
+  assert.ok(read("README.md").includes("`" + manifest.name + "@" + cli.name + "`"));
   assert.deepEqual(cli.plugins, [{ name: manifest.name, source: "./" }]);
   assert.equal(catalog.plugins[0].name, manifest.name);
   assert.deepEqual(catalog.plugins[0].source, { source: "local", path: cli.plugins[0].source });

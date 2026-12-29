@@ -1,6 +1,6 @@
 {
-  "name": "blacktokki-agents",
-  "interface": { "displayName": "Blacktokki Agents" },
+  "name": "blacktokki",
+  "interface": { "displayName": "Blacktokki" },
   "plugins": [
     {
       "name": "blacktokki-agent-plugin",

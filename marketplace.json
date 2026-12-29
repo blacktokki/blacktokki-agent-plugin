@@ -1,5 +1,5 @@
 {
-  "name": "blacktokki-agents",
+  "name": "blacktokki",
   "plugins": [
     {
       "name": "blacktokki-agent-plugin",
