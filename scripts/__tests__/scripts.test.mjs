@@ -73,7 +73,7 @@ test("평가 사례는 세 업무 스킬만 다루며 공개 입력에서 기대
   const suite = await loadEvaluationSuite();
   assert.equal(suite.taxonomy.version, 1);
   assert.deepEqual(suite.counts, {
-    "open-code-review-custom": 6,
+    "open-code-review-custom": 9,
     "review-work-approach": 14,
     "make-weekly-summary": 16,
   });

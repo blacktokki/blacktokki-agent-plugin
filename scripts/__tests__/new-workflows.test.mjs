@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { linkSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkWorklogCoverage, validateDocsLinks, validateWorklog, validateWorklogContent, validateWorklogLinks, worklogFilename, worklogTarget } from "../worklog.mjs";
@@ -70,11 +70,11 @@ function fixture(t) {
   git("config", "user.email", "test@example.invalid");
   git("config", "user.name", "Harness Test");
   writeFileSync(join(repository, "src", "app.py"), "value = 1\n");
-  writeFileSync(join(repository, ".gitignore"), "/.agents/plugins/blacktokki-agent-plugin/docs/worklogs/\n");
+  writeFileSync(join(repository, ".gitignore"), "/.agents/plugins/blacktokki-agent-plugin/data/worklogs/\n/.agents/plugins/blacktokki-agent-plugin/data/metric/\n");
   git("add", "src/app.py", ".gitignore");
   git("commit", "-qm", "Initial source");
   git("checkout", "-b", branch);
-  const central = join(plugin, "docs", "worklogs"), worklogs = join(central, "booking-api-v2");
+  const central = join(plugin, "data", "worklogs"), worklogs = join(central, "booking-api-v2");
   const path = join(worklogs, worklogFilename(branch));
   return { root, repository, plugin, central, worklogs, path, git };
 }
@@ -154,7 +154,7 @@ test("title·괄호·angle 목적지·코드 표시명·참조형 링크도 실�
   await assert.rejects(validateWorklogLinks("[참조][대상]\n\n[대상]: missing.md", f.path), /ENOENT/u);
 });
 
-test("다른 링크 표기와 목록 본문 들여쓰기로 docs 경계 검사를 우회할 수 없다", async (t) => {
+test("다른 링크 표기와 목록 본문 들여쓰기로 worklogs 경계 검사를 우회할 수 없다", async (t) => {
   const f = fixture(t);
   writeWorklog(f, ["src/app.py"]);
   const href = "../../../AGENTS.md";
@@ -174,7 +174,7 @@ test("다른 링크 표기와 목록 본문 들여쓰기로 docs 경계 검사�
     `[바깥 [검토](${href})]`,
     `> ~~~md\n> 코드 예시\n\n[실제](${href})`,
     `\`불완전한 코드\n\n[실제](${href})\n\n별도 문단의 \``,
-  ]) await assert.rejects(validateWorklogLinks(content, f.path), /docs 범위/u);
+  ]) await assert.rejects(validateWorklogLinks(content, f.path), /worklogs 범위/u);
 });
 
 test("확장 링크 구문도 전체 코드 예시·이미지·외부 URL에서는 검사하지 않는다", async (t) => {
@@ -242,11 +242,11 @@ test("본문 링크의 없는 파일·변경된 제목·잘못된 앵커는 vali
 // Windows에서 관리자 권한 없이도 파일 링크와 디렉터리 정션 경계를 검증한다.
 const fileLink = process.platform === "win32" ? linkSync : symlinkSync;
 
-test("본문 링크는 docs 밖이나 링크를 통해 연결할 수 없다", async (t) => {
+test("본문 링크는 worklogs 밖이나 링크를 통해 연결할 수 없다", async (t) => {
   const f = fixture(t);
   writeWorklog(f, ["src/app.py"]);
-  for (const href of ["../../../outside.md#entry", "../../../outside.md", "/tmp/outside.md#entry", "..%2F..%2F..%2Foutside.md#entry"]) {
-    await assert.rejects(validateWorklogLinks(`[경계](${href})`, f.path), /docs|상대 경로/u);
+  for (const href of ["../../metric/main.json", "../../../docs/guide.md", "../../../outside.md#entry", "../../../outside.md", "/tmp/outside.md#entry", "..%2F..%2F..%2Foutside.md#entry"]) {
+    await assert.rejects(validateWorklogLinks(`[경계](${href})`, f.path), /worklogs|상대 경로/u);
   }
   const outside = join(f.root, "outside.md");
   writeFileSync(outside, "# Worklog: other\n\n## 2026-09-22 이전 작업\n");
@@ -256,7 +256,7 @@ test("본문 링크는 docs 밖이나 링크를 통해 연결할 수 없다", as
   await assert.rejects(validateWorklogLinks("[이전](booking-api-v1/redirected.md#2026-09-22-이전-작업)", f.path), /실제 디렉터리/u);
 });
 
-test("docs 전체의 일반 문서·임의 깊이·파일 링크·일반 제목을 worklog와 함께 검증한다", async (t) => {
+test("공개 문서와 로컬 기록의 링크는 각 문서 루트에서만 검증한다", async (t) => {
   const f = fixture(t);
   writeWorklog(f, ["src/app.py"]);
   const docs = join(f.plugin, "docs"), decisions = join(docs, "decisions", "nested");
@@ -264,8 +264,12 @@ test("docs 전체의 일반 문서·임의 깊이·파일 링크·일반 제목�
   const path = join(decisions, "guide.md");
   const content = "# 공통 규칙\n\n## Decision\n\n## Decision\n\n### 세부 기준\n";
   writeFileSync(path, content);
-  assert.equal(await validateWorklogLinks(`${document(["src/app.py"])}\n[문서](../../decisions/nested/guide.md) [결정](../../decisions/nested/guide.md#decision-1) [제목](#변경-사항)`, f.path), 3);
-  assert.equal(await validateDocsLinks(`${content}\n[작업](../../worklogs/booking-api-v2/feature__example.md#변경-사항) [기준](#세부-기준)`, path, docs), 2);
+  mkdirSync(join(f.worklogs, "references"));
+  writeFileSync(join(f.worklogs, "references/guide.md"), content);
+  assert.equal(await validateWorklogLinks(`${document(["src/app.py"])}\n[문서](references/guide.md) [결정](references/guide.md#decision-1) [제목](#변경-사항)`, f.path), 3);
+  assert.equal(await validateDocsLinks(`${content}\n[결정](guide.md#decision-1) [기준](#세부-기준)`, path, docs), 2);
+  await assert.rejects(validateDocsLinks("[작업](../../../data/worklogs/booking-api-v2/feature__example.md)", path, docs), /docs 범위/u);
+  await assert.rejects(validateWorklogLinks("[문서](../../../docs/decisions/nested/guide.md)", f.path), /worklogs 범위/u);
   await assert.rejects(validateDocsLinks(`${content}\n[없는 제목](#없는-기준)`, path, docs), /앵커/u);
   await assert.rejects(validateDocsLinks("[문서](guide.md#decision-2)", path, docs), /앵커/u);
 });
@@ -276,19 +280,22 @@ test("docs 밖의 삽입 문서와 중간 경로·문서의 심볼릭 링크를 
   const docs = join(f.plugin, "docs"), outside = join(f.plugin, "README.md");
   writeFileSync(outside, "# 사용법\n");
   await assert.rejects(validateDocsLinks("내용", outside, docs), /docs 범위/u);
+  mkdirSync(docs);
   fileLink(f.path, join(docs, "source.md"));
   await assert.rejects(validateDocsLinks("내용", join(docs, "source.md"), docs), /실제 파일/u);
   mkdirSync(join(docs, "decisions"));
   unlinkSync(join(docs, "source.md"));
   symlinkSync(f.worklogs, join(docs, "decisions", "redirected"), "junction");
-  await assert.rejects(validateDocsLinks("[작업](../../decisions/redirected/feature__example.md)", f.path, docs), /실제 디렉터리/u);
+  const source = join(docs, "index.md");
+  writeFileSync(source, "# Index\n");
+  await assert.rejects(validateDocsLinks("[작업](decisions/redirected/feature__example.md)", source, docs), /실제 디렉터리/u);
 });
 
 test("기존 링크·제목·파일 확장자와 무관하게 docs 밖 로컬 링크를 거부한다", async (t) => {
   const f = fixture(t);
   writeWorklog(f, ["src/app.py"]);
   const docs = join(f.plugin, "docs"), directory = join(docs, "decisions");
-  mkdirSync(directory);
+  mkdirSync(directory, { recursive: true });
   const path = join(directory, "policy.md");
   const previous = "# 정책\n\n[작업 방안 검토](../../skills/review-work-approach/SKILL.md)\n";
   writeFileSync(path, previous);
@@ -299,7 +306,7 @@ test("기존 링크·제목·파일 확장자와 무관하게 docs 밖 로컬 �
     }
   }
   writeFileSync(join(docs, "config.json"), "{}\n");
-  assert.equal(await validateDocsLinks("[작업](../worklogs/booking-api-v2/feature__example.md) [설정](../config.json)", path, docs), 2);
+  assert.equal(await validateDocsLinks("[정책](policy.md) [설정](../config.json)", path, docs), 2);
 });
 
 test("worklog 대조는 현재 미커밋 staged·unstaged·untracked 소스만 검사한다", async (t) => {
@@ -362,12 +369,61 @@ test("소스와 .agents 변경을 브랜치 문서 한 개에서 대조하고 �
   assert.deepEqual(result.changedFiles, [source, "src/app.py"]);
 });
 
-test("중앙 기록 경로의 디렉터리와 파일 심볼릭 링크를 거부한다", async (t) => {
-  for (const boundary of ["docs", "worklogs", "plugin", "file"]) {
+test("원본의 저장소별 기록 폴더를 직접 연결하면 작업 트리와 문서 링크를 원본 기준으로 검증한다", async (t) => {
+  const f = fixture(t);
+  const tree = join(f.root, "task");
+  f.git("checkout", "main");
+  f.git("worktree", "add", tree, branch);
+  writeFileSync(join(tree, "src/app.py"), "value = 2\n");
+  writeWorklog(f, ["src/app.py"]);
+  writeFileSync(join(f.worklogs, "guide.md"), "# Guide\n");
+  writeFileSync(f.path, document(["src/app.py"]) + "- [기준](guide.md#guide)\n");
+  const central = join(f.root, ".agents/plugins/blacktokki-agent-plugin/data/worklogs");
+  mkdirSync(central, { recursive: true });
+  const alias = join(central, "booking-api-v2");
+  symlinkSync(process.platform === "win32" ? f.worklogs : relative(central, f.worklogs), alias, "junction");
+  const run = (action) => JSON.parse(execFileSync(process.execPath,
+    [cli, action, tree, "--workspace", f.root], { encoding: "utf8" }));
+  assert.equal(run("path").path, f.path);
+  assert.equal(run("validate").links, 1);
+  assert.deepEqual(run("check").changedFiles, ["src/app.py"]);
+  assert.equal(worklogTarget(f.repository, "main", f.root).path, join(f.worklogs, "main.md"));
+  assert.throws(() => readFileSync(join(alias, "main.md")), { code: "ENOENT" });
+  const outside = join(f.root, "outside.md");
+  renameSync(f.path, outside);
+  fileLink(outside, f.path);
+  assert.throws(() => worklogTarget(tree, branch, f.root), /실제 파일/u);
+});
+
+test("다른 원본의 동명 기록과 연쇄 링크, 끊어진 링크, 원본 쪽 상위 링크는 허용하지 않는다", (t) => {
+  const f = fixture(t);
+  writeWorklog(f, ["src/app.py"]);
+  const central = join(f.root, ".agents/plugins/blacktokki-agent-plugin/data/worklogs");
+  mkdirSync(central, { recursive: true });
+  const alias = join(central, "booking-api-v2");
+  const clone = join(f.root, "other/booking-api-v2");
+  execFileSync("git", ["init", "-q", "-b", "main", clone]);
+  const cloneLogs = worklogTarget(clone, "main", clone).path;
+  mkdirSync(join(cloneLogs, ".."), { recursive: true });
+  const hop = join(f.root, "hop");
+  symlinkSync(f.worklogs, hop, "junction");
+  for (const target of [join(cloneLogs, ".."), hop, join(f.root, "missing")]) {
+    symlinkSync(target, alias, "junction");
+    assert.throws(() => worklogTarget(f.repository, branch, f.root), /실제 디렉터리/u);
+    unlinkSync(alias);
+  }
+  renameSync(f.central, join(f.root, "moved"));
+  symlinkSync(join(f.root, "moved"), f.central, "junction");
+  symlinkSync(f.worklogs, alias, "junction");
+  assert.throws(() => worklogTarget(f.repository, branch, f.root), /실제 디렉터리/u);
+});
+
+test("중앙 기록 경로의 임의 디렉터리와 파일 심볼릭 링크를 거부한다", async (t) => {
+  for (const boundary of ["data", "worklogs", "plugin", "file"]) {
     await t.test(boundary, async (t) => {
       const f = fixture(t);
       writeWorklog(f, ["src/app.py"]);
-      const original = boundary === "docs" ? join(f.plugin, "docs")
+      const original = boundary === "data" ? join(f.plugin, "data")
         : boundary === "worklogs" ? f.worklogs : boundary === "plugin" ? f.plugin : f.path;
       const redirected = join(f.root, `redirected-${boundary}`);
       renameSync(original, redirected);
@@ -385,8 +441,8 @@ test("중앙 기록과 지표는 대상 Git 변경 파일에 포함되지 않는
   const f = fixture(t);
   writeWorklog(f, ["src/app.py"]);
   writeFileSync(join(f.worklogs, "private-source.mjs"), "export const recorded = true;\n");
-  mkdirSync(join(f.central, "_metric"), { recursive: true });
-  writeFileSync(join(f.central, "_metric/feature__example.json"), "{}\n");
+  mkdirSync(join(f.plugin, "data/metric"), { recursive: true });
+  writeFileSync(join(f.plugin, "data/metric/feature__example.json"), "{}\n");
   assert.equal(f.git("ls-files", "--others", "--exclude-standard"), "");
   assert.equal((await checkWorklogCoverage(f.repository)).status, "SKIPPED");
 });
@@ -397,9 +453,6 @@ test("linked worktree의 metadata CLI는 원본 중앙 기록을 갱신하고 �
   const linked = join(f.root, "task-tree");
   f.git("worktree", "add", linked, branch);
   writeWorklog(f, ["src/app.py"]);
-  const legacy = join(linked, "docs", "worklogs", worklogFilename(branch));
-  mkdirSync(join(legacy, ".."), { recursive: true });
-  writeFileSync(legacy, "legacy local file stays unchanged\n");
   const sessions = join(f.root, "session-source");
   mkdirSync(join(sessions, "sessions"), { recursive: true });
   const rows = [
@@ -416,20 +469,27 @@ test("linked worktree의 metadata CLI는 원본 중앙 기록을 갱신하고 �
   const content = readFileSync(f.path, "utf8");
   assert.match(content, /sessions: 1\n      input_messages: 1\n      input_message_bytes: 6/u);
   assert.match(content, /total_work_time_ms: 5000/u);
-  const metrics = JSON.parse(readFileSync(join(f.central, "_metric/feature__example.json"), "utf8")).worklog_metrics;
+  const metrics = JSON.parse(readFileSync(join(f.plugin, "data/metric/feature__example.json"), "utf8")).worklog_metrics;
   assert.equal(metrics.dates["2026-09-23"].total_work_time_ms, 5000);
   assert.equal(content.slice(content.indexOf("# Worklog:")), document(["src/app.py"]));
-  assert.equal(readFileSync(legacy, "utf8"), "legacy local file stays unchanged\n");
+  assert.throws(() => readFileSync(join(linked, ".agents/plugins/blacktokki-agent-plugin/data/metric/feature__example.json")), { code: "ENOENT" });
 });
 
-test("저장소명이 예전 범주나 지표 폴더와 같아도 각 원본의 브랜치 파일을 사용한다", (t) => {
+test("기록 폴더는 공백과 특수문자를 포함한 Git 원본 이름을 그대로 사용한다", (t) => {
   const f = fixture(t);
-  const names = ["New App.v2", "New App.v2-harness", "_metric", "%5Fmetric"];
+  const names = ["New App.v2", "metric", "_reports", "progress%25"];
   for (const name of names) {
     const repository = join(f.root, name);
     execFileSync("git", ["init", "-q", "-b", "main", repository]);
-    const folder = name === "_metric" ? "%5Fmetric" : name.replaceAll("%", "%25");
-    assert.equal(worklogTarget(repository, undefined, f.root).path,
-      join(f.root, ".agents/plugins/blacktokki-agent-plugin/docs/worklogs", folder, "main.md"));
+    const record = worklogTarget(repository, branch, f.root).path;
+    assert.equal(record, join(f.root, ".agents/plugins/blacktokki-agent-plugin/data/worklogs", name, "feature__example.md"));
+    mkdirSync(join(record, ".."), { recursive: true });
+    writeFileSync(record, document(["src/app.py"]));
   }
+  const sessions = join(f.root, "session-source");
+  mkdirSync(sessions);
+  const result = execFileSync(process.execPath, [cli, "metadata", f.root, sessions, "--workspace", f.root], { encoding: "utf8" });
+  assert.equal(JSON.parse(result).files, names.length);
+  const json = join(f.root, ".agents/plugins/blacktokki-agent-plugin/data/metric/feature__example.json");
+  assert.deepEqual(JSON.parse(readFileSync(json, "utf8")).worklog_metrics.repositories["2026-09-23"], [...names].sort());
 });

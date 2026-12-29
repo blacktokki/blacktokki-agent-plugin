@@ -9,7 +9,7 @@ worklog의 작업 기록과 실제 Git 변경을 연결하고 작업별 진행 �
 
 ## 작업 트리 준비
 
-해당 작업 트리에서 이 플러그인을 처음 사용할 때 `node <PLUGIN_ROOT>/scripts/ensure-skills.mjs REPOSITORY`를 실행한다. `<PLUGIN_ROOT>`는 이 파일의 실제 디렉터리에서 두 단계 위, `REPOSITORY`는 대상 Git 작업 트리다. 준비 명령은 `npx skills add`로 누락된 스킬만 설치한다. 공유 워크스페이스에서는 세션을 시작한 루트에서 실행하고 반환된 경로를 사용한다. 이번 세션에서 이미 준비한 작업 트리는 생략한다.
+해당 작업 트리에서 이 플러그인을 처음 사용할 때 `node <PLUGIN_ROOT>/scripts/ensure-skills.mjs REPOSITORY --workspace WORKSPACE`를 실행한다. `<PLUGIN_ROOT>`는 이 파일의 실제 디렉터리에서 두 단계 위, `REPOSITORY`는 대상 Git 작업 트리다. 준비 명령은 `npx skills add`로 누락된 스킬만 설치한다. `WORKSPACE`에는 세션을 시작한 루트를 전달한다. Git 관리 밖의 작업공간에서는 그 아래 저장소들이 외부 스킬을 공유한다. 준비 명령이 반환한 경로를 사용한다. 이번 세션에서 이미 준비한 작업 트리는 생략한다.
 
 결과의 `skills`에서 필요한 이름의 `path`로 `SKILL.md`를 읽는다. `installed: false`는 기존 설치를 재사용했다는 뜻이다. 스킬 목록 갱신을 기다릴 필요가 없다. 일부 설치에 실패하면 `errors`를 확인하고 해당 스킬이 필요한 단계에서만 알린다. 준비로 생긴 파일과 `.gitignore` 변경을 제품 변경으로 보고하지 않는다.
 
@@ -17,13 +17,13 @@ worklog의 작업 기록과 실제 Git 변경을 연결하고 작업별 진행 �
 
 1. 사용자가 지정한 기간·저장소·작성자를 우선한다. 기간을 지정하지 않으면 Asia/Seoul 기준 오늘을 포함한 최근 7일을 사용하고 시작일 00:00부터 종료일 다음 날 00:00 전까지를 확인한다. 작성자를 지정하지 않으면 대상 저장소의 Git 사용자 설정을 먼저 확인하며, 작성자를 확정할 수 없는 공동 기록을 개인 성과로 단정하지 않는다.
 2. 로드된 `SKILL.md`의 실제 디렉터리에서 상위 두 단계를 `<PLUGIN_ROOT>`로 정한다. 사용자가 지정한 저장소 또는 현재 Git 작업 트리에서 `node <PLUGIN_ROOT>/scripts/snapshot-repository.mjs REPOSITORY`로 브랜치·변경 상태를 읽는다. linked worktree는 Git 원본으로 범위를 확인하며 같은 저장소의 커밋을 중복 집계하지 않는다.
-3. 세션 시작 시 확인한 워크스페이스의 절대 경로를 `WORKSPACE`로 고정한다. 저장소마다 `node <PLUGIN_ROOT>/scripts/worklog.mjs path REPOSITORY --workspace WORKSPACE`를 실행해 반환된 파일의 부모 폴더에서 브랜치별 Markdown의 `## YYYY-MM-DD <작업명>` 항목을 읽는다. [기록 위치](../../docs/decisions/2604-centralize-local-worklogs.md#decision)는 `WORKSPACE/.agents/plugins/blacktokki-agent-plugin/docs/worklogs/<저장소명>/`이다. 설치 캐시나 다른 워크스페이스를 재귀 탐색하지 않는다. detached HEAD라면 Git에서 확인한 브랜치를 저장소 경로 뒤에 지정한다. 기록이 없으면 Git 근거로 계속하고 확인한 범위를 밝힌다.
+3. 세션 시작 시 확인한 워크스페이스의 절대 경로를 `WORKSPACE`로 고정한다. 저장소마다 `node <PLUGIN_ROOT>/scripts/worklog.mjs path REPOSITORY --workspace WORKSPACE`를 실행해 반환된 파일의 부모 폴더에서 브랜치별 Markdown의 `## YYYY-MM-DD <작업명>` 항목을 읽는다. [기록 위치](../../docs/decisions/2604-centralize-local-worklogs.md#decision)는 `WORKSPACE/.agents/plugins/blacktokki-agent-plugin/data/worklogs/<저장소명>/`이다. 설치 캐시나 다른 워크스페이스를 재귀 탐색하지 않는다. detached HEAD라면 Git에서 확인한 브랜치를 저장소 경로 뒤에 지정한다. 기록이 없으면 Git 근거로 계속하고 확인한 범위를 밝힌다.
 4. Git 로그의 작성 시각·작성자와 관련 diff를 확인한다. 여러 ref에 같은 커밋이 있거나 같은 작업의 기록과 커밋이 겹치면 한 업무로 묶는다. 단순 병합 커밋을 별도 구현 성과로 세지 않는다. worklog의 검증 결과·미완료 사항을 코드 변경과 대조하고, 작업 트리에만 있는 수정은 커밋 반영과 구분한다.
 5. 해당 기간의 작업 기록과 Git 반영 시점이 다르면 그 차이를 유지한다. worklog에만 있는 작업을 누락시키거나 다른 주의 작업을 이번 주 신규 성과로 바꾸지 않는다. 커밋·병합만으로 배포 여부, 성능 향상이나 운영 효과를 확정하지 않는다.
 
 ## 일자별 지표와 총합
 
-업무 내용과 진행 상태는 기록 본문과 Git에서 확인한다. 저장소별 수치는 Markdown 상단 YAML에서, 전체 수치는 같은 작업공간의 `worklogs/_metric/<브랜치>.json`에서 확인한다. 예를 들어 `api/feature__login.md`와 `web/feature__login.md`의 통합 지표는 `_metric/feature__login.json`에 있다. YAML과 JSON이 가리키는 같은 활동은 한 번만 센다. 주간 요약 중에 기록을 쓰거나 세션 DB를 조회하거나 `metadata`를 실행하지 않는다.
+업무 내용과 진행 상태는 기록 본문과 Git에서 확인한다. 저장소별 수치는 Markdown 상단 YAML에서, 전체 수치는 세션을 시작한 작업공간의 `WORKSPACE/.agents/plugins/blacktokki-agent-plugin/data/metric/<브랜치>.json`에서 확인한다. 예를 들어 `api/feature__login.md`와 `web/feature__login.md`의 통합 지표는 `data/metric/feature__login.json`에 있다. 기록 폴더가 다른 원본에 연결되어도 통합 JSON은 `WORKSPACE`에서 읽는다. YAML과 JSON이 가리키는 같은 활동은 한 번만 센다. 주간 요약 중에 기록을 쓰거나 세션 DB를 조회하거나 `metadata`를 실행하지 않는다.
 
 ### 날짜별 수치 해석
 

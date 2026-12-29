@@ -1,15 +1,14 @@
 .DS_Store
 node_modules/
 *.log
-/docs/worklogs/
 /.codex/config.toml
 /.agents/skills/adr-skill/
 /.agents/skills/harness-diagnostics/
 /.agents/skills/open-code-review-delegate/
 /.agents/skills/software-architecture/
 /.agents/skills/.install-*/
-/.agents/plugins/blacktokki-agent-plugin/docs/worklogs/
-/.agents/plugins/.blacktokki-run-*/
+/.agents/plugins/blacktokki-agent-plugin/data/worklogs/
+/.agents/plugins/blacktokki-agent-plugin/data/metric/
 
 # Local copies from earlier installations
 /skills/adr-skill/

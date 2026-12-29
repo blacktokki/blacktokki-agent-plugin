@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -34,8 +34,8 @@ async function fixture(t, name, worktreeName) {
 test("booking-api-v1 원본의 worktree 이름이 booking-api-v2여도 booking-api-v1 기록 경계를 사용한다", async (t) => {
   const f = await fixture(t, "booking-api-v1", "booking-api-v2");
   assert.equal(resolveRepositoryIdentity(f.tree).name, "booking-api-v1");
-  assert.equal(worklogDirectory(f.tree), join(f.data, "docs", "worklogs", f.name));
-  assert.equal(worklogTarget(f.tree).path, join(f.data, "docs", "worklogs", f.name, "feature__linked.md"));
+  assert.equal(worklogDirectory(f.tree), join(f.data, "data", "worklogs", f.name));
+  assert.equal(worklogTarget(f.tree).path, join(f.data, "data", "worklogs", f.name, "feature__linked.md"));
   await writeFile(join(f.tree, "changed.py"), "value = 1\n");
   await assert.rejects(checkWorklogCoverage(f.tree), /worklog|ENOENT/u);
 });
@@ -46,7 +46,7 @@ test("booking-api-v2의 임의 이름 linked worktree는 원본의 중앙 기록
   assert.equal(identity.originalRoot, f.original);
   assert.equal(identity.root, f.tree);
   assert.equal(worklogDirectory(f.tree), worklogDirectory(f.original));
-  assert.equal(worklogTarget(f.tree).path, join(f.data, "docs", "worklogs", f.name, "feature__linked.md"));
+  assert.equal(worklogTarget(f.tree).path, join(f.data, "data", "worklogs", f.name, "feature__linked.md"));
   assert.equal(worklogTarget(f.tree).path, worklogTarget(f.original, "feature/linked").path);
   await writeFile(join(f.tree, "changed.mjs"), "export const value = 1;\n");
   await assert.rejects(checkWorklogCoverage(f.tree), /worklog|ENOENT/u);
@@ -62,10 +62,10 @@ test("서로 다른 Git 원본에서 설치 전에도 스냅샷과 기록 경로
     assert.equal(snapshot.originalRepository, await realpath(f.original));
     assert.equal(snapshot.repository, f.tree);
     assert.deepEqual(snapshot.changedFiles, ["changed.txt"]);
-    assert.equal(worklogDirectory(f.tree).normalize(), join(f.data, "docs", "worklogs", f.name).normalize());
+    assert.equal(worklogDirectory(f.tree).normalize(), join(f.data, "data", "worklogs", f.name).normalize());
     await assert.rejects(lstat(join(f.tree, ".agents")), { code: "ENOENT" });
     await assert.rejects(lstat(join(f.original, ".agents")), { code: "ENOENT" });
-    assert.equal(worklogTarget(f.tree).path.normalize(), join(f.data, "docs", "worklogs", f.name, "feature__linked.md").normalize());
+    assert.equal(worklogTarget(f.tree).path.normalize(), join(f.data, "data", "worklogs", f.name, "feature__linked.md").normalize());
   }
 });
 
@@ -127,7 +127,7 @@ test("설치 캐시에서 실행한 path CLI도 Git 원본의 작업공간을 �
   const f = await fixture(t, "booking-api-v2", "custom-task");
   const output = execFileSync(process.execPath, [await cachedCli(f), "path", f.tree], { encoding: "utf8" });
   const target = JSON.parse(output);
-  assert.equal(target.path, join(f.data, "docs", "worklogs", f.name, "feature__linked.md"));
+  assert.equal(target.path, join(f.data, "data", "worklogs", f.name, "feature__linked.md"));
 });
 
 test("플러그인 개발 기록은 설치 캐시와 linked worktree에서도 원본의 .agents 아래 같은 경로를 사용한다", async (t) => {
@@ -135,7 +135,7 @@ test("플러그인 개발 기록은 설치 캐시와 linked worktree에서도 �
   const f = await fixture(t, name, "feature-tree");
   for (const file of ["plugin.json", ".gitignore"]) await copyFile(join(pluginSource, file), join(f.original, file));
   const cli = await cachedCli(f);
-  const central = join(f.data, "docs", "worklogs");
+  const central = join(f.data, "data", "worklogs");
   const output = execFileSync(process.execPath, [cli, "path", f.tree], { encoding: "utf8" });
   const expected = join(central, name, "feature__linked.md");
   assert.equal(JSON.parse(output).path, expected);
@@ -143,14 +143,14 @@ test("플러그인 개발 기록은 설치 캐시와 linked worktree에서도 �
   execFileSync("git", ["-C", f.original, "check-ignore", "--quiet", expected]);
   for (const path of [f.data, central, join(f.tree, "docs")]) await assert.rejects(lstat(path), { code: "ENOENT" });
   await mkdir(f.data, { recursive: true });
-  await symlink(f.tree, join(f.data, "docs"), "junction");
+  await symlink(f.tree, join(f.data, "data"), "junction");
   assert.throws(() => worklogTarget(f.tree), /실제 디렉터리/u);
 });
 
 test("플러그인 원본 이름이 달라져도 브랜치 문서와 같은 이름의 JSON을 갱신한다", async (t) => {
   const f = await fixture(t, "plugin-local", "feature-tree");
   for (const file of ["plugin.json", ".gitignore"]) await copyFile(join(pluginSource, file), join(f.original, file));
-  const central = join(f.data, "docs", "worklogs");
+  const central = join(f.data, "data", "worklogs");
   const cli = join(pluginSource, "scripts", "worklog.mjs");
   const run = (...args) => JSON.parse(execFileSync(process.execPath, [cli, ...args], { encoding: "utf8" }));
   const sessions = join(f.root, "empty-source");
@@ -162,17 +162,18 @@ test("플러그인 원본 이름이 달라져도 브랜치 문서와 같은 이�
   const result = run("metadata", f.tree, sessions);
   assert.equal(result.files, 1);
   assert.match(await readFile(file, "utf8"), /sessions: null/u);
-  const metrics = JSON.parse(await readFile(join(central, "_metric", "feature__linked.json"), "utf8")).worklog_metrics;
+  const metrics = JSON.parse(await readFile(join(f.data, "data", "metric", "feature__linked.json"), "utf8")).worklog_metrics;
   assert.equal(metrics.dates["2026-12-01"].sessions, null);
   assert.equal(execFileSync("git", ["-C", f.original, "ls-files", "--others", "--exclude-standard", "--", ".agents"], { encoding: "utf8" }), "");
-  await assert.rejects(lstat(join(f.original, "docs/worklogs")), { code: "ENOENT" });
+  assert.deepEqual((await readdir(join(f.data, "data"))).sort(), ["metric", "worklogs"]);
+  assert.deepEqual(await readdir(central), [f.name]);
 });
 
 test("비 Git 작업공간에서 저장소별로 분리하고 --workspace가 환경 및 실행 경로보다 우선한다", async (t) => {
   const f = await fixture(t, "blacktokki-agent-plugin", "task");
   const other = join(f.root, "another-plugin");
   await initialize(other);
-  const shared = join(f.root, ".agents/plugins/blacktokki-agent-plugin/docs/worklogs");
+  const shared = join(f.root, ".agents/plugins/blacktokki-agent-plugin/data/worklogs");
   const cli = await cachedCli(f);
   for (const target of [other, f.original]) {
     const expected = join(shared, resolveRepositoryIdentity(target).name, "main.md");

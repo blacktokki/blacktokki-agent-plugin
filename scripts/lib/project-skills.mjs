@@ -9,12 +9,12 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { gitEnvironment, resolveRepositoryIdentity } from "./repositories.mjs";
-import { ensureLocalIgnores, isWorkspaceInstall, pluginPath } from "./project-data.mjs";
+import { ensureDataIgnores, ensureSkillIgnores, outsideGitTree } from "./project-data.mjs";
 
 const run = promisify(execFile);
 const plugin = resolve(import.meta.dirname, "../..");
 const pins = JSON.parse(readFileSync(join(plugin, "rules/external-skills.json"), "utf8"));
-export const externalSkillNames = Object.freeze(Object.keys(pins));
+const externalSkillNames = Object.freeze(Object.keys(pins));
 const stat = (path) => lstatSync(path, { throwIfNoEntry: false });
 
 function checkDirectory(path, create) {
@@ -25,24 +25,19 @@ function checkDirectory(path, create) {
   }
 }
 
-function installationBase(repository) {
+function installationBase(repository, workspace) {
   const target = realpathSync(resolve(repository));
-  const installedRoot = resolve(plugin, "../../..");
-  const workspace = process.env.BLACKTOKKI_WORKSPACE
-    ? realpathSync(resolve(process.env.BLACKTOKKI_WORKSPACE))
-    : plugin === join(installedRoot, pluginPath) ? installedRoot : realpathSync(process.cwd());
-  const child = relative(workspace, target);
-  if (!isAbsolute(child) && child !== ".." && !child.startsWith(".." + sep) && isWorkspaceInstall(workspace)) {
-    const file = join(workspace, ".agents/plugins/marketplace.json");
-    if (stat(file)?.isFile() && realpathSync(file) === file) {
-      const catalog = JSON.parse(readFileSync(file, "utf8"));
-      const registered = catalog.plugins?.some((entry) => entry.name === "blacktokki-agent-plugin"
-        && entry.source?.source === "local" && entry.source.path === "./" + pluginPath);
-      if (registered) return { root: workspace, originalRoot: workspace, parts: [".agents", "skills"], shared: true };
-    }
+  const sessionRoot = realpathSync(resolve(workspace || process.env.BLACKTOKKI_WORKSPACE || process.cwd()));
+  const child = relative(sessionRoot, target);
+  const inside = !isAbsolute(child) && child !== ".." && !child.startsWith(".." + sep);
+  const parts = [".agents", "skills"];
+  if (inside && outsideGitTree(sessionRoot)) {
+    // 공유 범위는 세션 루트로 한정하고, 별도로 지정한 하위 대상은 실제 Git 작업 트리인지 확인한다.
+    if (child) resolveRepositoryIdentity(target);
+    return { root: sessionRoot, originalRoot: sessionRoot, parts };
   }
   const { root, originalRoot } = resolveRepositoryIdentity(target);
-  return { root, originalRoot, parts: [".agents", "skills"] };
+  return { root, originalRoot, parts, workspace: sessionRoot };
 }
 
 function location({ root, parts }, name, create = false) {
@@ -131,9 +126,10 @@ async function install(base, name) {
   }
   const target = location(base, name);
   // 하위 .gitignore에서 명시적으로 제외를 해제했다면 내려받기 전에 충돌을 알린다.
-  if (!base.shared) {
+  if (base.skillGitRoot) {
     try {
-      execFileSync("git", ["-C", base.root, "check-ignore", "--quiet", "--no-index", "--", ".agents/skills/" + name + "/SKILL.md"],
+      const file = relative(base.skillGitRoot, join(target, "SKILL.md")).split(sep).join("/");
+      execFileSync("git", ["-C", base.skillGitRoot, "check-ignore", "--quiet", "--no-index", "--", file],
         { env: gitEnvironment(), timeout: 10000, stdio: "ignore" });
     } catch {
       throw new Error("외부 스킬의 Git 제외 규칙을 확인하세요. " + name);
@@ -167,28 +163,25 @@ async function install(base, name) {
 }
 
 /**
- * @param {string} repository 세션을 시작한 작업 트리 또는 하위 경로
- * @returns {string[]} 파일을 쓰거나 다운로드하지 않고 확인한 준비 대상
- * @throws {Error} Git 작업 트리 또는 등록한 작업공간을 확인할 수 없는 경우
- */
-export function pendingProjectSkills(repository) {
-  const base = installationBase(repository);
-  return externalSkillNames.filter((name) => {
-    try { validateSkill(location(base, name), name); return false; }
-    catch { return true; }
-  });
-}
-
-/**
- * @param {string} repository 대상 Git 작업 트리 또는 등록한 작업공간의 경로
+ * @param {string} repository 대상 Git 작업 트리 또는 세션 작업공간의 경로
+ * @param {string} [workspace] 세션 작업공간 루트
  * @returns {Promise<{skills: object[], errors: string[]}>} 스킬별 경로와 실패 사유
- * @throws {Error} 작업 트리나 등록한 작업공간을 확인할 수 없을 때
+ * @throws {Error} 작업 트리나 세션 작업공간을 확인할 수 없을 때
  */
-export async function ensureProjectSkills(repository) {
-  const base = installationBase(repository);
-  ensureLocalIgnores(base);
-  const results = await Promise.allSettled(externalSkillNames.map((name) => install(base, name)));
+export async function ensureProjectSkills(repository, workspace) {
+  const base = installationBase(repository, workspace);
+  try {
+    // .agents가 링크이면 하위 경로에 대한 Git 검사도 실행할 수 없다.
+    checkDirectory(join(base.root, ".agents"), false);
+    base.skillGitRoot = ensureSkillIgnores(base.root);
+  } catch (error) {
+    return { skills: [], errors: [error.message] };
+  }
   const skills = [], errors = [];
+  // 기록 경로의 충돌은 별도로 보고한다. 검증한 스킬의 설치와 재사용을 막지 않는다.
+  try { ensureDataIgnores(base); }
+  catch (error) { errors.push(error.message); }
+  const results = await Promise.allSettled(externalSkillNames.map((name) => install(base, name)));
   for (const [index, result] of results.entries()) {
     if (result.status === "fulfilled") skills.push(result.value);
     else errors.push(externalSkillNames[index] + " — " + result.reason.message);

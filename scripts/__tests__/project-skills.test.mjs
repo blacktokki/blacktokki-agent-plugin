@@ -47,7 +47,7 @@ fs.writeFileSync("skills-lock.json", JSON.stringify({ skills: { [name]: entry } 
   return { PATH: base + delimiter + process.env.PATH, NODE_OPTIONS: "--import=" + pathToFileURL(stub).href };
 }
 
-function fixture(t, { local = false } = {}) {
+function fixture(t) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), "project-skills-")));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const project = join(base, "checkout"), upstream = join(base, "upstream");
@@ -60,7 +60,7 @@ function fixture(t, { local = false } = {}) {
   commit(project);
   const tree = join(base, "feature tree");
   git(project, "worktree", "add", "-qb", "feature", tree);
-  const installation = local ? join(tree, ".agents/plugins/blacktokki-agent-plugin") : join(base, "plugin cache");
+  const installation = join(base, "plugin cache");
   const cwd = join(tree, "src");
   mkdirSync(cwd);
   const skills = join(tree, ".agents", "skills");
@@ -82,7 +82,7 @@ function fixture(t, { local = false } = {}) {
   for (const pin of Object.values(pins)) pin.commit = sha;
   write(join(upstream, names[0], "SKILL.md"), "latest");
   commit(upstream);
-  for (const file of ["plugin.json", "hooks/hooks.json", "scripts/ensure-skills.mjs", "scripts/lib/project-skills.mjs", "scripts/lib/project-data.mjs", "scripts/lib/repositories.mjs",
+  for (const file of ["plugin.json", "scripts/ensure-skills.mjs", "scripts/lib/project-skills.mjs", "scripts/lib/project-data.mjs", "scripts/lib/repositories.mjs",
     "scripts/worklog.mjs", "scripts/lib/redaction.mjs", "scripts/lib/worklog-lib.mjs", "rules/redaction.json"]) {
     mkdirSync(dirname(join(installation, file)), { recursive: true });
     copyFileSync(join(plugin, file), join(installation, file));
@@ -93,50 +93,20 @@ function fixture(t, { local = false } = {}) {
   const env = { ...process.env, PLUGIN_ROOT: installation, GIT_ALLOW_PROTOCOL: "file", ...mockSkills(base, sha) };
   if (process.platform === "win32") delete env.Path;
   delete env.BLACKTOKKI_WORKSPACE;
-  const hookFile = json(join(installation, "plugin.json")).extensions["com.openai"].hooks;
-  const event = json(join(installation, hookFile)).hooks.SessionStart[0];
-  const hook = (path = cwd, source = "startup") => {
-    assert.match(source, new RegExp(event.matcher));
-    assert.equal(event.hooks[0].command, 'node "$PLUGIN_ROOT/scripts/ensure-skills.mjs" --session-start');
-    return spawnSync(process.execPath, [join(installation, "scripts/ensure-skills.mjs"), "--session-start"], {
-      cwd: installation, env, encoding: "utf8",
-      input: JSON.stringify({ hook_event_name: "SessionStart", source, cwd: path }),
-    });
-  };
-  const run = (target = cwd) => spawnSync(process.execPath, [join(installation, "scripts/ensure-skills.mjs"), target],
+  const run = (target = cwd, ...options) => spawnSync(process.execPath, [join(installation, "scripts/ensure-skills.mjs"), target, ...options],
     { cwd: installation, env, encoding: "utf8" });
-  return { base, project, installation, upstream, tree, cwd, skills, pins, names, hook, run, save, env };
+  return { base, project, installation, upstream, tree, cwd, skills, pins, names, run, save, env };
 }
 
-test("저장소별 설치본에서 직접 준비해도 외부 스킬은 해당 작업 트리의 전용 경로에만 생긴다", (t) => {
-  const f = fixture(t, { local: true });
-  const config = join(f.tree, ".codex/config.toml");
-  delete f.env.PLUGIN_ROOT;
-  assert.equal(existsSync(f.skills), false);
-  const result = spawnSync(process.execPath, [".agents/plugins/blacktokki-agent-plugin/scripts/ensure-skills.mjs", "."],
-    { cwd: f.tree, env: f.env, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout).skills.map((entry) => entry.path),
-    f.names.map((name) => join(f.skills, name, "SKILL.md")));
-  assert.equal(existsSync(config), false);
-  assert.equal(existsSync(join(f.installation, "skills")), false);
-  assert.equal(existsSync(join(f.project, ".agents")), false);
-});
-
-test("여러 원본을 담은 작업공간의 등록된 설치본은 외부 스킬을 한 곳에서 재사용한다", (t) => {
+test("사용자 설치본은 로컬 마켓플레이스 없이 세션 작업공간의 외부 스킬을 공유한다", (t) => {
   const f = fixture(t);
-  const path = ".agents/plugins/blacktokki-agent-plugin";
-  f.env.BLACKTOKKI_WORKSPACE = f.base;
-  write(join(f.base, path, "plugin.json"), read(join(f.installation, "plugin.json")));
-  write(join(f.base, ".agents/plugins/marketplace.json"), JSON.stringify({
-    plugins: [{ name: "blacktokki-agent-plugin", source: { source: "local", path: "./" + path } }],
-  }));
-  const first = f.run(f.base);
+  assert.equal(existsSync(join(f.base, ".agents")), false);
+  const first = f.run(f.base, "--workspace", f.base);
   assert.equal(first.status, 0, first.stderr);
   const expected = f.names.map((name) => join(f.base, ".agents/skills", name, "SKILL.md"));
   assert.deepEqual(JSON.parse(first.stdout).skills.map((item) => item.path), expected);
   for (const target of [f.cwd, f.project]) {
-    const again = f.run(target);
+    const again = f.run(target, "--workspace", f.base);
     assert.equal(again.status, 0, again.stderr);
     const entries = JSON.parse(again.stdout).skills;
     assert.deepEqual(entries.map((item) => item.path), expected);
@@ -145,7 +115,25 @@ test("여러 원본을 담은 작업공간의 등록된 설치본은 외부 스�
   assert.equal(existsSync(join(f.tree, ".agents")), false);
   assert.equal(existsSync(join(f.project, ".agents")), false);
   assert.equal(existsSync(join(f.base, ".git")), false);
+  assert.equal(existsSync(join(f.base, ".agents/plugins")), false);
+  assert.equal(existsSync(join(f.base, ".codex/config.toml")), false);
+  assert.equal(existsSync(join(f.installation, ".agents")), false);
   for (const name of f.names) assert.ok(read(join(f.base, ".gitignore")).includes("/.agents/skills/" + name + "/"));
+});
+
+test("세션 루트가 다른 Git 작업 트리이거나 대상이 루트 밖이면 대상 저장소에만 준비한다", (t) => {
+  const f = fixture(t);
+  for (const workspace of [f.project, f.cwd, f.installation]) {
+    f.env.BLACKTOKKI_WORKSPACE = f.base;
+    const result = f.run(f.cwd, "--workspace", workspace);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout).skills.map((entry) => entry.path),
+      f.names.map((name) => join(f.skills, name, "SKILL.md")));
+  }
+  assert.equal(existsSync(join(f.base, ".agents")), false);
+  assert.equal(existsSync(join(f.project, ".agents")), false);
+  assert.equal(existsSync(join(f.installation, ".agents")), false);
+  assert.equal(f.run(f.cwd, "--workspace").status, 1);
 });
 
 test("호출 환경이 다른 원본을 가리켜도 지정한 linked worktree에만 외부 스킬을 설치한다", (t) => {
@@ -158,21 +146,11 @@ test("호출 환경이 다른 원본을 가리켜도 지정한 linked worktree�
     f.names.map((name) => join(f.skills, name, "SKILL.md")));
   assert.equal(existsSync(join(f.upstream, ".agents")), false);
   assert.equal(existsSync(join(f.project, ".agents")), false);
-  assert.doesNotMatch(JSON.parse(f.hook().stdout).hookSpecificOutput.additionalContext, /준비할 항목/u);
 });
 
-test("세션 시작은 읽기 전용이고 명시적 준비는 현재 linked worktree에서만 동작한다", (t) => {
+test("명시적 준비는 현재 linked worktree에서만 동작한다", (t) => {
   const f = fixture(t);
-  const result = f.hook();
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(JSON.parse(result.stdout).hookSpecificOutput.hookEventName, "SessionStart");
   assert.equal(existsSync(join(f.tree, ".agents")), false);
-  const context = JSON.parse(result.stdout).hookSpecificOutput.additionalContext;
-  assert.ok(context.includes(JSON.stringify(["--workspace", f.cwd])));
-  const [command, script, directory] = JSON.parse(context.match(/\["node".*?\]/u)[0]);
-  assert.equal(command, "node");
-  assert.equal(script, join(f.installation, "scripts/ensure-skills.mjs"));
-  assert.equal(directory, f.cwd);
   const first = f.run();
   assert.equal(first.status, 0, first.stderr);
   assert.deepEqual(readdirSync(f.skills).sort(), f.names.sort());
@@ -193,7 +171,6 @@ test("세션 시작은 읽기 전용이고 명시적 준비는 현재 linked wor
   const local = "---\nname: software-architecture\n---\nLocal edits\n";
   write(path, local);
   rmSync(f.upstream, { recursive: true });
-  assert.doesNotMatch(JSON.parse(f.hook().stdout).hookSpecificOutput.additionalContext, /준비할 항목/u);
   const second = f.run();
   assert.equal(second.status, 0, second.stderr);
   assert.ok(JSON.parse(second.stdout).skills.every((item) => !item.installed));
@@ -249,8 +226,6 @@ test("외부 네 폴더와 기록만 제외하고 기존 Git 규칙, 일반 스�
   write(join(f.skills, "custom-skill/SKILL.md"), "local");
   write(join(f.skills, "setup.js"), "// project");
   write(join(f.tree, "skills-lock.json"), "{}");
-  assert.equal(f.hook().status, 0);
-  assert.equal(read(ignore), before);
   assert.equal(f.run().status, 0);
   const result = read(ignore);
   assert.ok(result.startsWith(before + "\r\n"));
@@ -261,13 +236,93 @@ test("외부 네 폴더와 기록만 제외하고 기존 Git 규칙, 일반 스�
     git(f.tree, "check-ignore", "--quiet", path + "scripts/tool.mjs");
     assert.equal(git(f.tree, "ls-files", "--others", "--exclude-standard", "--", path), "");
   }
-  const log = ".agents/plugins/blacktokki-agent-plugin/docs/worklogs/project/main.md";
-  for (const dir of [f.tree, f.project]) git(dir, "check-ignore", "--quiet", log);
+  for (const dir of [f.tree, f.project]) {
+    git(dir, "check-ignore", "--quiet", ".agents/plugins/blacktokki-agent-plugin/data/worklogs/project/main.md");
+    git(dir, "check-ignore", "--quiet", ".agents/plugins/blacktokki-agent-plugin/data/metric/main.json");
+  }
   assert.deepEqual(git(f.tree, "ls-files", "--others", "--exclude-standard", "--", ".agents", "skills-lock.json").split("\n"),
     [".agents/skills/custom-skill/SKILL.md", ".agents/skills/setup.js", "skills-lock.json"]);
   assert.equal(f.run().status, 0);
   assert.equal(read(ignore), result);
   assert.equal(read(join(f.tree, "skills-lock.json")), "{}");
+});
+
+test("하위 작업공간의 기록과 지표만 추가로 제외하고 스킬은 작업 트리 루트에 둔다", (t) => {
+  const f = fixture(t);
+  const workspace = join(f.cwd, "app [12]");
+  mkdirSync(workspace);
+  const run = () => f.run(f.tree, "--workspace", workspace);
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(JSON.parse(result.stdout).skills.every(({ path }) => path.startsWith(f.skills)));
+  const data = ".agents/plugins/blacktokki-agent-plugin/data/";
+  for (const file of ["worklogs/checkout/main.md", "metric/main.json"]) {
+    git(workspace, "check-ignore", "--quiet", "--", data + file);
+    assert.throws(() => git(f.tree, "check-ignore", "--quiet", "--", "src/app 1/" + data + file), { status: 1 });
+  }
+  const rules = read(join(f.tree, ".gitignore"));
+  assert.equal(run().status, 0);
+  assert.equal(read(join(f.tree, ".gitignore")), rules);
+  assert.equal(existsSync(join(workspace, ".agents")), false);
+  write(join(workspace, ".gitignore"), "!/" + data + "metric/\n");
+  const conflict = run();
+  assert.equal(conflict.status, 1);
+  assert.match(JSON.parse(conflict.stdout).errors[0], /metric/u);
+  assert.equal(JSON.parse(conflict.stdout).skills.length, f.names.length);
+});
+
+test("하위 작업공간에서 사용하지 않는 상위 지표와 Git 원본의 추적 파일은 스킬 준비를 막지 않는다", (t) => {
+  const f = fixture(t);
+  const data = ".agents/plugins/blacktokki-agent-plugin/data";
+  const unused = [[f.tree, data + "/metric/.gitkeep"], [f.project, data + "/worklogs/checkout/main.md"]];
+  for (const [root, path] of unused) {
+    write(join(root, path), "preserve\n");
+    git(root, "add", "--", path);
+  }
+  for (const installed of [true, false]) {
+    const result = f.run(f.tree, "--workspace", f.cwd);
+    assert.equal(result.status, 0, result.stdout);
+    const response = JSON.parse(result.stdout);
+    assert.deepEqual(response.errors, []);
+    assert.deepEqual(response.skills.map((item) => item.installed), f.names.map(() => installed));
+  }
+  for (const [root, path] of unused) {
+    assert.equal(git(root, "ls-files", "--", path), path);
+    assert.equal(read(join(root, path)), "preserve\n");
+  }
+});
+
+test("중첩 저장소에 준비할 때 스킬과 기록을 각각 관리하는 작업 트리에 규칙을 적용한다", (t) => {
+  const f = fixture(t);
+  const agents = join(f.base, ".agents");
+  git(f.project, "worktree", "add", "-q", "--detach", agents, "HEAD");
+  const nested = join(agents, "plugins/blacktokki-agent-plugin");
+  git(agents, "init", "-q", nested);
+  const run = () => f.run(f.project, "--workspace", f.base);
+  const result = run();
+  assert.equal(result.status, 0, result.stdout);
+  for (const name of f.names) git(agents, "check-ignore", "--quiet", "--", "skills/" + name + "/SKILL.md");
+  for (const path of ["data/worklogs/checkout/main.md", "data/metric/main.json"]) {
+    git(nested, "check-ignore", "--quiet", "--", path);
+  }
+  assert.equal(existsSync(join(f.base, ".gitignore")), false);
+  assert.equal(existsSync(join(nested, "data")), false);
+  const before = [agents, nested].map((root) => read(join(root, ".gitignore")));
+  assert.equal(run().status, 0);
+  assert.deepEqual([agents, nested].map((root) => read(join(root, ".gitignore"))), before);
+});
+
+test("사용 중인 지표가 추적되면 기록 오류와 함께 정상 스킬을 반환한다", (t) => {
+  const f = fixture(t);
+  const path = ".agents/plugins/blacktokki-agent-plugin/data/metric/main.json";
+  write(join(f.cwd, path), "{}\n");
+  git(f.cwd, "add", "--", path);
+  const result = f.run(f.tree, "--workspace", f.cwd);
+  assert.equal(result.status, 1);
+  const { skills, errors } = JSON.parse(result.stdout);
+  assert.equal(skills.length, f.names.length);
+  assert.match(errors.join(), /metric/u);
+  assert.equal(git(f.cwd, "ls-files", "--", path), path);
 });
 
 test("외부 스킬을 다시 포함하는 규칙과 충돌하면 해당 스킬은 다운로드하지 않는다", (t) => {
@@ -325,9 +380,6 @@ test("캐시에서 개발 저장소를 준비해도 .agents/skills에만 설치�
   const catalog = join(f.tree, ".agents/plugins/marketplace.json");
   write(legacy, "---\nname: adr-skill\n---\nlocal skill");
   write(catalog, "{}");
-  const context = JSON.parse(f.hook(f.base).stdout).hookSpecificOutput.additionalContext;
-  assert.ok(context.includes(JSON.stringify(["--workspace", f.base])));
-  assert.doesNotMatch(context, /ensure-skills/u);
   assert.equal(existsSync(join(f.base, ".agents")), false);
   assert.equal(f.run(f.base).status, 1);
   const result = f.run();
@@ -343,21 +395,15 @@ test("캐시에서 개발 저장소를 준비해도 .agents/skills에만 설치�
   assert.equal(existsSync(join(f.installation, ".agents")), false);
 });
 
-test("재개 훅은 다운로드하지 않고 다음 사용 때 사라진 스킬만 복구한다", (t) => {
+test("다음 사용 때 사라진 스킬만 복구하고 기존 편집을 유지한다", (t) => {
   const f = fixture(t);
   assert.equal(f.run().status, 0);
   const edited = join(f.skills, "software-architecture/references/guide.md");
   write(edited, "Local edits");
   rmSync(join(f.skills, "adr-skill"), { recursive: true });
-  for (const mode of ["resume", "compact", "clear", "fork"]) {
-    const message = JSON.parse(f.hook(f.cwd, mode).stdout).hookSpecificOutput.additionalContext;
-    assert.ok(message.endsWith("준비할 항목은 adr-skill입니다."));
-    assert.equal(existsSync(join(f.skills, "adr-skill")), false);
-  }
   const result = JSON.parse(f.run().stdout);
   assert.deepEqual(result.skills.filter((item) => item.installed).map((item) => item.name), ["adr-skill"]);
   assert.equal(read(edited), "Local edits");
-  assert.doesNotMatch(JSON.parse(f.hook(f.cwd, "resume").stdout).hookSpecificOutput.additionalContext, /준비할 항목/u);
 });
 
 test("서로 다른 저장소는 캐시나 전역 데이터 없이 각각 외부 원본을 준비한다", (t) => {

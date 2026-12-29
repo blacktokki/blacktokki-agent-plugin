@@ -7,7 +7,6 @@
   "repository": "https://github.com/blacktokki/blacktokki-agent-plugin",
   "extensions": {
     "com.openai": {
-      "hooks": "./hooks/hooks.json",
       "interface": {
         "displayName": "Blacktokki Agent Plugin",
         "shortDescription": "작업 방안 검토, 코드 리뷰와 주간 요약을 지원합니다.",

@@ -21,7 +21,7 @@ date: 2026-12-03
 
 ## Implementation Plan
 
-저장소별 수치는 Markdown 맨 앞의 YAML에, 같은 브랜치의 통합 수치는 `_metric/<브랜치>.json`의 `worklog_metrics.dates`에 저장한다. 해당 날짜에 저장소가 하나면 두 수치가 같아 한쪽의 과거 확정치로 다른 쪽을 복구할 수 있다. 기존 Markdown 본문과 다른 YAML 필드는 보존한다.
+저장소별 수치는 Markdown 맨 앞의 YAML에, 같은 브랜치의 통합 수치는 `data/metric/<브랜치>.json`의 `worklog_metrics.dates`에 저장한다. 해당 날짜에 저장소가 하나면 두 수치가 같아 한쪽의 과거 확정치로 다른 쪽을 복구할 수 있다. 기존 Markdown 본문과 다른 YAML 필드는 보존한다.
 
 예를 들어 두 세션의 실행 구간을 합친 시간이 60초이고 그중 15초 동안 둘 다 실행됐다면 다음과 같이 저장한다.
 

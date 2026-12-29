@@ -948,8 +948,8 @@ export function file_evidence(value, repository, cwd, worklog_names, worklogs, t
     if (!isAbsolute(change.path) && !cwd) continue;
     const path = canonical_path(isAbsolute(change.path) ? change.path : cwd + sep + change.path);
     const central = dirname(path) === worklogs && extname(path) === ".md";
-    // 이전 경로를 명시한 세션에서도 형제 저장소의 기록을 현재 작업에 귀속하지 않는다.
-    const logRoot = basename(dirname(worklogs)) === "worklogs" ? dirname(worklogs) : worklogs;
+    // 같은 작업공간에 있는 다른 저장소의 기록은 현재 작업에 귀속하지 않는다.
+    const logRoot = dirname(worklogs);
     if (!central && extname(path) === ".md" && ancestor(logRoot, path)) { if (turn) turn.foreign_worktree = true; continue; }
     if (!central) { if (turn) mark_paths(turn, [path], repository); if (!in_repository(path, repository)) continue; }
     scoped = true;

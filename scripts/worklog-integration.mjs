@@ -1,10 +1,11 @@
 /**
- * 작업공간의 저장소별 YAML과 브랜치별 통합 JSON을 하나의 잠금 안에서 갱신합니다.
+ * 작업공간의 저장소별 YAML과 브랜치별 통합 JSON을 관련 기록 루트의 잠금 안에서 갱신합니다.
  * @module worklog-integration
  */
 import { constants, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
+import { metricFilename, metricFolder, outsideGitTree, unprotectedDataPaths } from "./lib/project-data.mjs";
 import { resolveRepositoryIdentity } from "./lib/repositories.mjs";
 import { bounds, day } from "./lib/worklog-lib.mjs";
 import { worklogDirectory, workspaceWorklogs } from "./worklog.mjs";
@@ -137,6 +138,10 @@ function unchanged(update) {
 // 워크스페이스에서 확인한 기록 폴더만 대상으로 삼는다. 임의 하위 저장소를 재귀 탐색하지 않는다.
 function workspaceScopes(central, workspace, paths) {
   const known = new Map();
+  function hasRecords(path) {
+    directory(path);
+    return readdirSync(path).some((file) => file.endsWith(".md"));
+  }
   function register(path) {
     const { originalRoot } = resolveRepositoryIdentity(path);
     const worklogs = worklogDirectory(originalRoot, workspace);
@@ -147,19 +152,20 @@ function workspaceScopes(central, workspace, paths) {
   for (const path of paths) register(path);
   const scopes = [];
   for (const name of readdirSync(central).sort()) {
-    if (name === "_metric") continue;
     const path = join(central, name);
-    if (lstatSync(path).isFile()) continue;
-    directory(path);
-    if (!readdirSync(path).some((file) => file.endsWith(".md"))) continue;
+    const entry = lstatSync(path);
+    if (entry.isFile()) continue;
+    // 실제 폴더는 빈 경우 건너뛴다. 링크는 Git 원본 확인 전에는 열지 않는다.
+    if (!entry.isSymbolicLink() && !hasRecords(path)) continue;
     if (!known.has(name)) {
-      const repo = name.replace(/^%5F(?=metric$)/iu, "_").replaceAll("%25", "%");
-      const candidate = basename(workspace) === repo && lstatSync(join(workspace, ".git"), { throwIfNoEntry: false })
-        ? workspace : join(workspace, repo);
+      const candidate = basename(workspace) === name && lstatSync(join(workspace, ".git"), { throwIfNoEntry: false })
+        ? workspace : join(workspace, name);
       if (directory(candidate, true) && lstatSync(join(candidate, ".git"), { throwIfNoEntry: false })) register(candidate);
     }
-    if (!known.has(name)) throw new Error("기록에 대응하는 원본을 찾을 수 없습니다. --repo로 저장소 경로를 지정하세요");
-    scopes.push(known.get(name));
+    const scope = known.get(name);
+    if (!scope) throw new Error("기록에 대응하는 원본을 찾을 수 없습니다. --repo로 저장소 경로를 지정하세요");
+    if (entry.isSymbolicLink() && !hasRecords(scope.worklogs)) continue;
+    scopes.push(scope);
   }
   return scopes;
 }
@@ -169,20 +175,32 @@ function workspaceScopes(central, workspace, paths) {
  * @param {string} [sourceRoot] 읽기 전용 세션 자료 폴더
  * @param {string} [workspace] 세션 시작 경로
  * @param {string[]} [repositories] 작업공간 밖 또는 중첩된 추가 저장소 경로
+ * @param {object} [options] 집계 기준일과 쓰기 전 검사 함수
  * @returns {Promise<object>} 처리한 기록·날짜 수와 자료 상태
  * @throws {Error} 저장소 식별, 파일 검증, 자료 읽기 또는 동시 수정 오류
  */
-export async function collectWorklogs(repositoryPath, sourceRoot, workspace, repositories = []) {
+export async function collectWorklogs(repositoryPath, sourceRoot, workspace, repositories = [], options = {}) {
   const central = workspaceWorklogs(workspace);
   const root = realpathSync(resolve(workspace ?? (process.env.BLACKTOKKI_WORKSPACE || process.cwd())));
   const target = realpathSync(resolve(repositoryPath));
-  const paths = target === root && !lstatSync(join(root, ".git"), { throwIfNoEntry: false })
-    ? repositories : [target, ...repositories];
+  const paths = target === root && outsideGitTree(root) ? repositories : [target, ...repositories];
   if (!directory(central, true)) return { files: 0, dates: 0 };
-  return withWorklogLock(central, () => {
-    const scopes = workspaceScopes(central, root, paths);
-    return collectLocked(central, scopes, sourceRoot);
-  });
+  // 링크가 없으면 중앙 잠금 하나로 충분하다. 서로 연결된 작업공간은 항상 같은 순서로 잠근다.
+  const lockRoots = (scopes) => new Set([central, ...scopes.map(({ worklogs }) => dirname(worklogs))]);
+  const linked = readdirSync(central, { withFileTypes: true }).some((entry) => entry.isSymbolicLink());
+  const locks = linked ? [...lockRoots(workspaceScopes(central, root, paths))].sort() : [central];
+  function lock(index) {
+    if (index < locks.length) return withWorklogLock(locks[index], () => lock(index + 1));
+    // 대기 중 생긴 기록도 포함한다. 새 원본의 잠금을 뒤늦게 추가하면 잠금 순서가 달라질 수 있다.
+    directory(central);
+    const current = workspaceScopes(central, root, paths);
+    const required = lockRoots(current);
+    if (required.size !== locks.length || locks.some((path) => !required.has(path))) {
+      throw new Error("잠금 대기 중 기록 원본이 변경되었습니다. 지표 갱신을 다시 실행하세요");
+    }
+    return collectLocked(central, current, sourceRoot, { ...options, workspace: root });
+  }
+  return lock(0);
 }
 
 function groupsFor(scopes, metricDirectory, today, inputs) {
@@ -191,7 +209,7 @@ function groupsFor(scopes, metricDirectory, today, inputs) {
     scope.documents = readDocuments(scope.worklogs, today);
     for (const [branch, document] of scope.documents) {
       inputs.push({ path: document.path, before: document.bytes });
-      const file = basename(document.path, ".md") + ".json";
+      const file = metricFilename(document.path);
       if (!groups.has(file)) {
         const path = join(metricDirectory, file), saved = readMetric(path);
         inputs.push({ path, before: saved.before });
@@ -261,16 +279,36 @@ function selectAggregate(members, date, saved) {
  * @param {string} central 잠금을 소유한 기록 루트
  * @param {object[]} scopes 원본 경로와 기록 폴더 목록
  * @param {string} [sourceRoot] 읽기 전용 세션 자료 폴더
- * @param {object} [options] 집계 기준일 및 쓰기 전 확인 함수
+ * @param {object} [options] 작업공간 경로, 집계 기준일 및 쓰기 전 확인 함수
  * @returns {Promise<object>} 처리한 문서와 날짜별 집계 결과
  * @throws {Error} 지표가 손상됐거나 파일이 집계 도중 변경된 경우
  */
 export async function collectLocked(central, scopes, sourceRoot, options = {}) {
   if (!scopes.length) return { files: 0, dates: 0 };
-  const metricDirectory = join(central, "_metric"), metricExists = directory(metricDirectory, true);
+  const workspace = options.workspace ?? (process.env.BLACKTOKKI_WORKSPACE || process.cwd());
+  function verifyPaths() {
+    if (workspaceWorklogs(workspace) !== central) throw new Error("작업공간의 기록 루트가 일치하지 않습니다");
+    directory(central);
+    for (const { repository, worklogs } of scopes) {
+      directory(worklogs);
+      if (dirname(worklogs) !== central && worklogDirectory(repository, workspace) !== worklogs) {
+        throw new Error("집계 중 작업 기록 링크가 변경되었습니다. 원본을 보존했습니다");
+      }
+    }
+  }
+  verifyPaths();
+  const metricDirectory = join(dirname(central), metricFolder);
+  const metricExists = directory(metricDirectory, true);
   const inputs = [], updates = [], today = options.today ?? day(Date.now());
   const groups = groupsFor(scopes, metricDirectory, today, inputs);
   if (!groups.length) return { files: 0, dates: 0 };
+  const directories = scopes.map(({ worklogs }) => worklogs);
+  const records = scopes.flatMap(({ documents }) => Array.from(documents.values(), ({ path }) => path));
+  function verifyIgnores() {
+    const missing = unprotectedDataPaths(workspace, directories, records);
+    if (missing.length) throw new Error("지표 갱신을 중단했습니다. Git 제외 규칙과 추적 상태를 확인하세요. " + missing.join(", "));
+  }
+  verifyIgnores();
   const days = planDates(groups, today);
   const summary = { files: 0, dates: 0, data_completeness: {}, diagnostics: {} };
   for (const scope of scopes) {
@@ -294,7 +332,10 @@ export async function collectLocked(central, scopes, sourceRoot, options = {}) {
     if (value.sessions !== null) owner.totals[date] = { task_count: groups.length, ...value };
   }
   for (const group of groups) stageMetric(updates, group);
-  if (!metricExists) mkdirSync(metricDirectory);
+  verifyPaths();
+  verifyIgnores();
+  if (metricExists) directory(metricDirectory);
+  else mkdirSync(metricDirectory, { mode: 0o700 });
   if (updates.length) for (const input of inputs) unchanged(input);
   for (const update of updates) {
     unchanged(update);

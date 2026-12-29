@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { link, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { renameSync, writeFileSync } from "node:fs";
+import { link, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqliteFixture as DatabaseSync, sqliteTestOptions } from "./sqlite-fixture.mjs";
@@ -9,12 +9,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 
 import { validateWorklogContent } from "../worklog.mjs";
-import { collect as collectMetadata } from "../worklog-metadata.mjs";
-import { collectWorklogs } from "../worklog-integration.mjs";
+import { collect as collectMetadata, withWorklogLock } from "../worklog-metadata.mjs";
+import { collectLocked, collectWorklogs } from "../worklog-integration.mjs";
 import { checkout_candidates, command_scope, database_turn_bounds, file_evidence, in_repository, mark_paths, message_metrics, new_turn, stable_checkout } from "../lib/worklog-lib.mjs";
 
 const metadata = fileURLToPath(new URL("../worklog-metadata.mjs", import.meta.url));
 const branch = "feature/example";
+const dataRoot = ".agents/plugins/blacktokki-agent-plugin/data";
 const fileLink = process.platform === "win32" ? link : symlink;
 const body = `# Worklog: ${branch}\n\n## 2026-01-01 첫 작업\n\n경계를 확인했다.\n\n### 변경 사항\n\n- 값을 수정했다.\n\n### 검증 결과\n\n- 검사를 통과했다.\n\n## 2026-01-02 후속 작업\n\n후속 검증을 마쳤다.\n\n### 변경 사항\n\n- 경계를 보완했다.\n\n### 검증 결과\n\n- 검사를 통과했다.\n`;
 
@@ -22,7 +23,7 @@ async function fixture(t, repositoryName = "booking-api-v2") {
   const root = await mkdtemp(join(tmpdir(), "worklog-metadata-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const repository = join(root, repositoryName), sessions = join(root, "source");
-  const worklogs = join(root, "central", "worklogs", repositoryName);
+  const worklogs = join(root, dataRoot, "worklogs", repositoryName);
   await mkdir(repository, { recursive: true });
   await mkdir(worklogs, { recursive: true });
   await mkdir(join(sessions, "sessions"), { recursive: true });
@@ -53,7 +54,8 @@ async function integrationFixture(t) {
   const repository = join(root, "booking-api-v2"), sessions = join(root, "source");
   const plugin = join(repository, ".agents", "skills");
   await mkdir(plugin, { recursive: true });
-  const central = join(root, ".agents/plugins/blacktokki-agent-plugin/docs/worklogs");
+  const central = join(root, dataRoot, "worklogs");
+  const metrics = join(root, dataRoot, "metric");
   const logs = join(central, "booking-api-v2");
   await mkdir(join(sessions, "sessions"), { recursive: true });
   for (const name of ["booking-api-v2", "booking-api-v1"]) {
@@ -64,7 +66,7 @@ async function integrationFixture(t) {
   await mkdir(logs, { recursive: true });
   const path = join(logs, "feature__example.md");
   await writeFile(path, body);
-  return { root, repository, sessions, plugin, central, logs, path, metric: join(central, "_metric", "feature__example.json") };
+  return { root, repository, sessions, plugin, central, logs, path, metrics, metric: join(metrics, "feature__example.json") };
 }
 
 function repositoryEvidence(f, targets, stamp = "2026-01-01T00:00:01Z") {
@@ -93,8 +95,8 @@ test("비 Git 작업공간의 같은 브랜치는 저장소별 YAML과 중복 �
   const standalone = JSON.parse(execFileSync(process.execPath,
     [metadata, "--repository", f.repository, "--worklogs", f.logs, "--session-root", f.sessions], { encoding: "utf8" }));
   assert.equal(standalone.files, 2);
-  assert.deepEqual((await readdir(f.central)).sort(), ["_metric", "booking-api-v1", "booking-api-v2"]);
-  assert.deepEqual(await readdir(join(f.central, "_metric")), ["feature__example.json"]);
+  assert.deepEqual((await readdir(f.central)).sort(), ["booking-api-v1", "booking-api-v2"]);
+  assert.deepEqual(await readdir(f.metrics), ["feature__example.json"]);
   assert.deepEqual(await readdir(other), ["feature__example.md"]);
   assert.deepEqual(await readdir(f.logs), ["feature__example.md"]);
   const date = "2026-01-01";
@@ -128,7 +130,7 @@ test("두 저장소에서 브랜치가 다르면 JSON을 분리하고 공통 입
   rows.splice(2, 0, ...proof);
   await session(f, "shared-id", rows, "vscode", null, f.root);
   await collectWorklogs(f.repository, f.sessions, f.root);
-  const dir = join(f.central, "_metric"), date = "2026-01-01";
+  const dir = f.metrics, date = "2026-01-01";
   assert.deepEqual((await readdir(dir)).sort(), ["feature__example.json", "main.json"]);
   const first = JSON.parse(await readFile(f.metric, "utf8")).worklog_metrics;
   const main = JSON.parse(await readFile(join(dir, "main.json"), "utf8")).worklog_metrics;
@@ -158,6 +160,190 @@ test("알 수 없는 원본은 쓰기 전에 거부하고 명시한 외부 저�
   await assert.rejects(collectWorklogs(f.repository, f.sessions, f.root, [nested, duplicate]), /같은 이름/u);
 });
 
+async function sharedFixture(t) {
+  const f = await integrationFixture(t);
+  await writeFile(join(f.repository, ".gitignore"), `/${dataRoot}/worklogs/\n/${dataRoot}/metric/\n`);
+  const target = join(f.repository, ".agents/plugins/blacktokki-agent-plugin/data/worklogs/booking-api-v2");
+  await mkdir(join(target, ".."), { recursive: true });
+  await rename(f.logs, target);
+  await symlink(target, f.logs, "junction");
+  return { ...f, target };
+}
+
+test("하위 작업공간은 기록과 지표가 모두 Git에서 제외된 경우에만 갱신한다", async (t) => {
+  const f = await integrationFixture(t);
+  const workspace = join(f.repository, "app");
+  const logs = join(workspace, dataRoot, "worklogs/booking-api-v2");
+  const path = join(logs, "feature__example.md");
+  const metrics = join(workspace, dataRoot, "metric");
+  await mkdir(logs, { recursive: true });
+  await writeFile(path, body);
+  const ignore = join(f.repository, ".gitignore");
+  const rule = (folder) => `/app/${dataRoot}/${folder}/\n`;
+  const run = () => collectWorklogs(workspace, f.sessions, workspace);
+  for (const missing of ["worklogs", "metric"]) {
+    const before = rule(missing === "metric" ? "worklogs" : "metric");
+    await writeFile(ignore, before);
+    await assert.rejects(run(), new RegExp(missing, "u"));
+    assert.equal(await readFile(ignore, "utf8"), before);
+    assert.equal(await readFile(path, "utf8"), body);
+    await assert.rejects(readdir(metrics), { code: "ENOENT" });
+  }
+  await writeFile(ignore, rule("worklogs") + rule("metric"));
+  await assert.rejects(collectWorklogs(workspace, f.sessions, workspace, [], {
+    capture() { writeFileSync(ignore, rule("worklogs")); },
+  }), /metric/u);
+  assert.equal(await readFile(path, "utf8"), body);
+  await assert.rejects(readdir(metrics), { code: "ENOENT" });
+  await writeFile(ignore, rule("worklogs") + rule("metric"));
+  assert.equal((await run()).files, 1);
+  assert.deepEqual(await readdir(metrics), ["feature__example.json"]);
+  execFileSync("git", ["-C", workspace, "add", "-f", path]);
+  await assert.rejects(run(), /worklogs/u);
+});
+
+test("지표 집계는 한 브랜치의 JSON만 다시 포함돼도 전체 기록을 보존한다", async (t) => {
+  const f = await integrationFixture(t);
+  const second = join(f.logs, "main.md");
+  await writeFile(second, body.replace(branch, "main"));
+  execFileSync("git", ["init", "-q", f.root]);
+  const ignore = join(f.root, ".gitignore");
+  const rules = `/${dataRoot}/worklogs/\n/${dataRoot}/metric/*\n`;
+  const exposed = rules + `!/${dataRoot}/metric/main.json\n`;
+  const run = (capture) => collectWorklogs(f.repository, f.sessions, f.root, [], { capture });
+  await writeFile(ignore, exposed);
+  await assert.rejects(run(() => assert.fail("보호되지 않은 파일이 있으면 집계 전에 중단해야 한다")), /metric/u);
+  await assert.rejects(readdir(f.metrics), { code: "ENOENT" });
+  await writeFile(ignore, rules);
+  await assert.rejects(run(() => writeFileSync(ignore, exposed)), /metric/u);
+  assert.equal(await readFile(f.path, "utf8"), body);
+  assert.equal(await readFile(second, "utf8"), body.replace(branch, "main"));
+  await assert.rejects(readdir(f.metrics), { code: "ENOENT" });
+  await writeFile(ignore, rules);
+  assert.equal((await run()).files, 2);
+  const before = await readFile(join(f.metrics, "main.json"));
+  await writeFile(ignore, exposed);
+  await assert.rejects(run(), /metric/u);
+  assert.deepEqual(await readFile(join(f.metrics, "main.json")), before);
+});
+
+test("링크한 원본에서 기록 파일을 다시 포함하면 YAML과 작업공간 JSON을 쓰지 않는다", async (t) => {
+  const f = await sharedFixture(t);
+  const logs = `/${dataRoot}/worklogs`;
+  const repo = logs + "/booking-api-v2";
+  const rules = `${logs}/*\n!${repo}/\n${repo}/*\n`;
+  const ignore = join(f.repository, ".gitignore");
+  await writeFile(ignore, rules + `!${repo}/feature__example.md\n`);
+  await assert.rejects(collectWorklogs(f.repository, f.sessions, f.root), /worklogs/u);
+  assert.equal(await readFile(f.path, "utf8"), body);
+  await assert.rejects(readdir(f.metrics), { code: "ENOENT" });
+  await writeFile(ignore, rules);
+  assert.equal((await collectWorklogs(f.repository, f.sessions, f.root)).files, 1);
+  assert.deepEqual(await readdir(f.metrics), ["feature__example.json"]);
+});
+
+test("비 Git 작업공간에서도 중첩 저장소의 기록과 지표가 모두 보호돼야 집계한다", async (t) => {
+  const f = await integrationFixture(t);
+  const agents = join(f.root, ".agents");
+  execFileSync("git", ["init", "-q", agents]);
+  const run = () => collectWorklogs(f.repository, f.sessions, f.root);
+  await assert.rejects(run(), /worklogs.*metric/u);
+  assert.equal(await readFile(f.path, "utf8"), body);
+  await assert.rejects(readdir(f.metrics), { code: "ENOENT" });
+  const ignore = join(agents, ".gitignore");
+  await writeFile(ignore, "/plugins/blacktokki-agent-plugin/data/worklogs/\n");
+  await assert.rejects(run(), /metric/u);
+  await writeFile(ignore, "/plugins/blacktokki-agent-plugin/data/\n");
+  assert.equal((await run()).files, 1);
+  assert.deepEqual(await readdir(f.metrics), ["feature__example.json"]);
+  const before = await readFile(f.metric);
+  execFileSync("git", ["init", "-q", f.metrics]);
+  await assert.rejects(run(), /metric/u);
+  assert.deepEqual(await readFile(f.metric), before);
+});
+
+test("링크한 원본의 중첩 Git 경계가 집계 도중 생기면 저장하지 않는다", async (t) => {
+  const f = await sharedFixture(t);
+  await assert.rejects(collectWorklogs(f.repository, f.sessions, f.root, [], {
+    capture() { execFileSync("git", ["init", "-q", f.target]); },
+  }), /worklogs/u);
+  assert.equal(await readFile(f.path, "utf8"), body);
+  await assert.rejects(readFile(f.metric), { code: "ENOENT" });
+});
+
+test("Git 밖에서 링크한 기록은 원본의 제외 규칙을 확인하고 지표는 작업공간에 둔다", async (t) => {
+  const f = await sharedFixture(t);
+  const ignore = join(f.repository, ".gitignore");
+  await rm(ignore);
+  const run = () => collectWorklogs(f.repository, f.sessions, f.root);
+  await assert.rejects(run(), /worklogs/u);
+  assert.equal(await readFile(f.path, "utf8"), body);
+  await assert.rejects(readFile(f.metric), { code: "ENOENT" });
+  await writeFile(ignore, `/${dataRoot}/worklogs/\n`);
+  assert.equal((await run()).files, 1);
+  assert.deepEqual(await readdir(f.metrics), ["feature__example.json"]);
+});
+
+test("작업공간의 기록 링크는 원본 YAML을 공유하고 통합 JSON은 호출한 작업공간에 둔다", async (t) => {
+  const f = await sharedFixture(t);
+  const second = join(f.central, "booking-api-v1");
+  await mkdir(second);
+  await writeFile(join(second, "feature__example.md"), body);
+  await session(f, "one", turn("one", "2026-01-01T00:00:00Z", "2026-01-01T00:00:03Z", "한 건"));
+  assert.equal((await collectMetadata(f.repository, f.sessions, f.logs)).files, 2);
+  const original = join(f.target, "feature__example.md");
+  assert.match(dateBlock(await readFile(original, "utf8"), "2026-01-01"), /sessions: 1/u);
+  assert.deepEqual(await readFile(f.path), await readFile(original));
+  const members = async (path) => JSON.parse(await readFile(path, "utf8")).worklog_metrics.repositories["2026-01-01"];
+  assert.deepEqual(await members(f.metric), ["booking-api-v1", "booking-api-v2"]);
+  const local = join(f.repository, ".agents/plugins/blacktokki-agent-plugin/data/metric/feature__example.json");
+  await assert.rejects(readFile(local), { code: "ENOENT" });
+  await writeFile(original, body);
+  const results = await Promise.all([collectWorklogs(f.root, f.sessions, f.root),
+    collectWorklogs(f.repository, f.sessions, f.repository)]);
+  assert.deepEqual(results.map(result => result.files), [2, 1]);
+  assert.deepEqual(await members(local), ["booking-api-v2"]);
+  assert.deepEqual(await members(f.metric), ["booking-api-v1", "booking-api-v2"]);
+  assert.equal(await realpath(f.logs), f.target);
+});
+
+test("세션을 읽는 도중 공유 링크가 사라지면 원본과 통합 지표를 쓰지 않는다", async (t) => {
+  const f = await sharedFixture(t);
+  const scope = { repository: f.repository, worklogs: f.target };
+  await assert.rejects(collectLocked(f.central, [scope], f.sessions, {
+    workspace: f.root,
+    capture() { renameSync(f.logs, join(f.root, "detached")); },
+  }), /링크가 변경/u);
+  assert.equal(await readFile(join(f.target, "feature__example.md"), "utf8"), body);
+  await assert.rejects(readFile(f.metric), { code: "ENOENT" });
+});
+
+test("외부 저장소의 기록 링크는 명시한 Git 원본과 대조한 뒤에만 집계한다", async (t) => {
+  const f = await integrationFixture(t);
+  const repo = join(f.root, "nested/alerts");
+  execFileSync("git", ["init", "-q", "-b", branch, repo]);
+  const target = join(repo, ".agents/plugins/blacktokki-agent-plugin/data/worklogs/alerts");
+  await writeFile(join(repo, ".gitignore"), `/${dataRoot}/worklogs/\n`);
+  await mkdir(target, { recursive: true });
+  const path = join(target, "feature__example.md");
+  await writeFile(path, body);
+  const alias = join(f.central, "alerts");
+  await symlink(target, alias, "junction");
+  await assert.rejects(collectWorklogs(f.root, f.sessions, f.root), /--repo/u);
+  assert.equal(await readFile(path, "utf8"), body);
+  const cli = fileURLToPath(new URL("../worklog.mjs", import.meta.url));
+  const result = JSON.parse(execFileSync(process.execPath,
+    [cli, "metadata", f.root, f.sessions, "--workspace", f.root, "--repo", repo], { encoding: "utf8" }));
+  assert.equal(result.files, 2);
+  assert.match(await readFile(path, "utf8"), /worklog_metrics/u);
+  await rm(alias);
+  await symlink(f.logs, alias, "junction");
+  const before = await readFile(f.path);
+  await assert.rejects(collectWorklogs(f.root, f.sessions, f.root, [repo]), /실제 디렉터리/u);
+  await assert.rejects(collectMetadata(repo, f.sessions, alias), /실제 디렉터리/u);
+  assert.deepEqual(await readFile(f.path), before);
+});
+
 test("한 작업이 두 원본에 걸쳐도 지정한 원본의 YAML과 브랜치 JSON만 갱신한다", async (t) => {
   const f = await integrationFixture(t);
   const rows = turn("shared", "2026-01-01T00:00:00Z", "2026-01-01T00:00:10Z", "공통", [
@@ -171,7 +357,7 @@ test("한 작업이 두 원본에 걸쳐도 지정한 원본의 YAML과 브랜�
   assert.match(dateBlock(content, "2026-01-01"), /sessions: 1\n      input_messages: 1\n      input_message_bytes: 6\n      file_attachments: 1/u);
   assert.doesNotMatch(content, /text_attachments:|shared-session|turn_id|message_id/u);
   assert.equal(content.slice(content.indexOf("# Worklog:")), body);
-  assert.deepEqual(await readdir(join(f.central, "_metric")), ["feature__example.json"]);
+  assert.deepEqual(await readdir(f.metrics), ["feature__example.json"]);
   const { worklog_metrics: metrics } = JSON.parse(await readFile(f.metric, "utf8"));
   assert.equal(metrics.timezone, "Asia/Seoul");
   assert.deepEqual(metrics.dates["2026-01-01"], {
@@ -184,7 +370,7 @@ test("한 작업이 두 원본에 걸쳐도 지정한 원본의 YAML과 브랜�
 
 test("main은 main.json 한 개를 쓰고 새 브랜치와 겹친 날은 원본 시간을 한 번만 저장한다", async (t) => {
   const f = await integrationFixture(t);
-  const dir = join(f.central, "_metric"), main = join(f.logs, "main.md");
+  const dir = f.metrics, main = join(f.logs, "main.md");
   await rm(f.path);
   await writeFile(main, body.replace(branch, "main"));
   await session(f, "main", turn("first", "2026-01-01T00:00:00Z", "2026-01-01T00:00:10Z", "기본"), "vscode", "main");
@@ -211,7 +397,7 @@ test("main은 main.json 한 개를 쓰고 새 브랜치와 겹친 날은 원본 
 
 test("세션 자료가 없어도 확정한 날짜를 YAML과 브랜치 JSON 사이에서 복구한다", async (t) => {
   const f = await fixture(t);
-  const json = join(f.worklogs, "_metric", "feature__example.json");
+  const json = join(f.root, dataRoot, "metric", "feature__example.json");
   await session(f, "past", turn("first", "2026-01-01T00:00:00Z", "2026-01-01T00:00:10Z", "작업"));
   const { content } = await collect(f);
   const before = await readFile(json);
@@ -314,14 +500,14 @@ test("마지막 실행 근거까지 잠정 반영한 뒤 종료되면 Markdown�
   assert.match(dateBlock(restored, "2026-01-02"), /sessions: 1/u);
 });
 
-test("이전 직속 문서와 대응하는 기록이 없는 JSON은 읽거나 수정하지 않는다", async (t) => {
+test("저장소 폴더 밖의 문서와 대응하는 기록이 없는 JSON은 읽거나 수정하지 않는다", async (t) => {
   const f = await integrationFixture(t);
-  await mkdir(join(f.central, "_metric"));
-  await writeFile(join(f.central, "_metric/old.json"), "preserve");
-  await writeFile(join(f.central, "legacy.md"), "preserve");
+  await mkdir(f.metrics);
+  await writeFile(join(f.metrics, "old.json"), "preserve");
+  await writeFile(join(f.central, "notes.md"), "preserve");
   assert.equal((await collectWorklogs(f.repository, f.sessions, f.root)).files, 1);
-  assert.equal(await readFile(join(f.central, "_metric/old.json"), "utf8"), "preserve");
-  assert.equal(await readFile(join(f.central, "legacy.md"), "utf8"), "preserve");
+  assert.equal(await readFile(join(f.metrics, "old.json"), "utf8"), "preserve");
+  assert.equal(await readFile(join(f.central, "notes.md"), "utf8"), "preserve");
 });
 
 test("사라진 작업공간을 폴더명만으로 현재 원본과 동일시하지 않는다", async (t) => {
@@ -334,7 +520,7 @@ test("사라진 작업공간을 폴더명만으로 현재 원본과 동일시하
 
 test("브랜치 JSON의 링크와 잘못된 시간값을 거부하고 기존 MD를 보존한다", async (t) => {
   const f = await integrationFixture(t);
-  await mkdir(join(f.central, "_metric"));
+  await mkdir(f.metrics);
   const path = f.metric;
   const run = () => collectWorklogs(f.repository, f.sessions, f.root);
   await fileLink(f.path, path);
@@ -348,7 +534,7 @@ test("브랜치 JSON의 링크와 잘못된 시간값을 거부하고 기존 MD�
 
 test("브랜치 JSON의 잘못된 시간과 수집 중 바뀐 JSON을 감지하면 YAML을 쓰지 않는다", async (t) => {
   const f = await fixture(t);
-  const path = join(f.worklogs, "_metric", "feature__example.json");
+  const path = join(f.root, dataRoot, "metric", "feature__example.json");
   await session(f, "past", turn("first", "2026-01-01T00:00:00Z", "2026-01-01T00:00:10Z", "작업"));
   await collectMetadata(f.repository, f.sessions, f.worklogs);
   const source = await readFile(path, "utf8");
@@ -364,6 +550,57 @@ test("브랜치 JSON의 잘못된 시간과 수집 중 바뀐 JSON을 감지하�
   }), /갱신 중 변경/u);
   assert.equal(await readFile(f.path, "utf8"), body);
   assert.equal(await readFile(path, "utf8"), source + "\n");
+});
+
+test("잠금 대기 중 추가된 저장소를 다시 읽어 통합 지표에서 누락하지 않는다", async (t) => {
+  const f = await integrationFixture(t);
+  let pending;
+  await withWorklogLock(f.central, async () => {
+    pending = collectWorklogs(f.repository, f.sessions, f.root);
+    const second = join(f.central, "booking-api-v1");
+    await mkdir(second);
+    await writeFile(join(second, "feature__example.md"), body);
+  });
+  assert.equal((await pending).files, 2);
+  const metrics = JSON.parse(await readFile(f.metric, "utf8")).worklog_metrics;
+  assert.deepEqual(metrics.repositories["2026-01-01"], ["booking-api-v1", "booking-api-v2"]);
+});
+
+test("대기 중 새 링크에 별도 잠금이 필요해지면 쓰기 전에 중단하고 재실행할 수 있다", async (t) => {
+  const f = await integrationFixture(t);
+  const second = join(f.root, "booking-api-v1");
+  const target = join(second, dataRoot, "worklogs/booking-api-v1");
+  await mkdir(target, { recursive: true });
+  await writeFile(join(second, ".gitignore"), `/${dataRoot}/worklogs/\n`);
+  await writeFile(join(target, "feature__example.md"), body);
+  const run = () => collectWorklogs(f.repository, f.sessions, f.root);
+  let pending;
+  await withWorklogLock(f.central, async () => {
+    pending = run();
+    await symlink(target, join(f.central, "booking-api-v1"), "junction");
+  });
+  await assert.rejects(pending, /잠금/u);
+  assert.equal(await readFile(f.path, "utf8"), body);
+  assert.equal(await readFile(join(target, "feature__example.md"), "utf8"), body);
+  await assert.rejects(readFile(f.metric), { code: "ENOENT" });
+  assert.equal((await run()).files, 2);
+});
+
+test("잠금 대기 중 원본 링크가 빠지면 이전 통합 결과를 그대로 둔다", async (t) => {
+  const f = await sharedFixture(t);
+  const second = join(f.central, "booking-api-v1");
+  await mkdir(second);
+  await writeFile(join(second, "feature__example.md"), body);
+  const run = () => collectWorklogs(f.repository, f.sessions, f.root);
+  assert.equal((await run()).files, 2);
+  const before = await readFile(f.metric);
+  let pending;
+  await withWorklogLock(f.central, async () => {
+    pending = run();
+    await rename(f.logs, join(f.root, "detached"));
+  });
+  await assert.rejects(pending, /잠금/u);
+  assert.deepEqual(await readFile(f.metric), before);
 });
 
 test("두 갱신이 겹쳐도 잠금 안에서 순서대로 읽고 실패 시 잠금을 해제한다", async (t) => {
@@ -437,7 +674,7 @@ test("작업 위치가 프로젝트 루트와 도구 폴더 중 어디든 브랜
     const summary = await collectWorklogs(f.repository, f.sessions, f.root);
     assert.equal(summary.files, 1);
     assert.match(dateBlock(await readFile(f.path, "utf8"), "2026-01-01"), /sessions: 1/u);
-    assert.deepEqual(await readdir(join(f.central, "_metric")), ["feature__example.json"]);
+    assert.deepEqual(await readdir(f.metrics), ["feature__example.json"]);
   }
 });
 
@@ -453,13 +690,13 @@ test("제품과 도구 작업은 같은 브랜치에 한 번씩 들어간다", a
   const value = dateBlock(await readFile(f.path, "utf8"), "2026-01-01");
   assert.match(value, /sessions: 2\s+input_messages: 2/u);
   assert.match(value, /total_work_time_ms: 10000\s+concurrent_work_time_ms: 0/u);
-  assert.deepEqual(await readdir(join(f.central, "_metric")), ["feature__example.json"]);
+  assert.deepEqual(await readdir(f.metrics), ["feature__example.json"]);
 });
 
 test("미완성 일별 시간 재검증 중 원천이 손상되면 기존 값을 유지한다", async (t) => {
   const f = await integrationFixture(t);
   await writeFile(join(f.logs, "other.md"), body.replace(branch, "other"));
-  await mkdir(join(f.central, "_metric"));
+  await mkdir(f.metrics);
   const values = { task_count: 2, total_work_time_ms: 100, concurrent_work_time_ms: 20, data_completeness: false };
   await writeFile(f.metric, JSON.stringify({ worklog_metrics: { timezone: "Asia/Seoul", dates: {}, repository_time: { "2026-01-01": values } } }));
   const before = await readFile(f.metric);
@@ -475,13 +712,13 @@ test("브랜치 JSON 손상·링크는 모든 MD와 외부 파일을 보존하�
     const outside = join(f.root, "outside");
     await mkdir(outside);
     await writeFile(join(outside, "metric.json"), "preserve\n");
-    if (boundary === "directory") await symlink(outside, join(f.central, "_metric"), "junction");
+    if (boundary === "directory") await symlink(outside, f.metrics, "junction");
     else if (boundary === "second") {
       await writeFile(join(f.logs, "second.md"), body.replace(branch, "second"));
-      await mkdir(join(f.central, "_metric"));
-      await fileLink(join(outside, "metric.json"), join(f.central, "_metric", "second.json"));
+      await mkdir(f.metrics);
+      await fileLink(join(outside, "metric.json"), join(f.metrics, "second.json"));
     } else {
-      await mkdir(join(f.central, "_metric"));
+      await mkdir(f.metrics);
       if (boundary === "file") await fileLink(join(outside, "metric.json"), f.metric);
       else await writeFile(f.metric, "invalid json");
     }
@@ -532,7 +769,7 @@ test("여러 브랜치에 확인한 실행 구간이 없으면 브랜치 지표�
   const path = join(f.logs, "feature__compatibility.md");
   await writeFile(path, body.replaceAll(branch, "feature/compatibility"));
   await collectWorklogs(f.repository, f.sessions, f.root);
-  assert.deepEqual((await readdir(join(f.central, "_metric"))).sort(), ["feature__compatibility.json", "feature__example.json"]);
+  assert.deepEqual((await readdir(f.metrics)).sort(), ["feature__compatibility.json", "feature__example.json"]);
   assert.equal(JSON.parse(await readFile(f.metric, "utf8")).worklog_metrics.workspace_totals, undefined);
 });
 
@@ -1162,8 +1399,8 @@ test("중앙 기록은 같은 원본 Git의 각 worktree 이력으로 집계하�
 
 test("다른 저장소의 중앙 기록과 같은 이름의 별도 clone 세션을 섞지 않는다", async (t) => {
   const f = await fixture(t);
-  const otherLogs = join(f.root, "central", "worklogs", "booking-api-v1");
-  await mkdir(otherLogs);
+  const otherLogs = join(f.root, "other", dataRoot, "worklogs", "booking-api-v1");
+  await mkdir(otherLogs, { recursive: true });
   const otherPath = join(otherLogs, "feature__example.md");
   await writeFile(otherPath, body);
   const otherRows = turn("other-record", "2026-01-01T00:00:00Z", "2026-01-01T00:00:05Z", "다른 저장소 기록");
@@ -1190,10 +1427,6 @@ test("다른 저장소의 중앙 기록과 같은 이름의 별도 clone 세션�
 
 test("작업공간 중앙 경로의 다른 저장소 기록은 현재 저장소 활동으로 귀속하지 않는다", async (t) => {
   const f = await fixture(t);
-  f.worklogs = join(f.root, ".blacktokki-agent-plugin", "docs", "worklogs", "booking-api-v2");
-  await mkdir(f.worklogs, { recursive: true });
-  f.path = join(f.worklogs, "feature__example.md");
-  await writeFile(f.path, body);
   const otherLogs = join(f.worklogs, "..", "booking-api-v1");
   await mkdir(otherLogs);
   const rows = turn("other-in-source", "2026-01-01T00:00:00Z", "2026-01-01T00:00:05Z", "다른 저장소 기록");
@@ -1306,7 +1539,17 @@ test("중앙 저장소 디렉터리가 아직 없으면 빈 기록으로 응답�
   assert.deepEqual(JSON.parse(empty.stdout), { files: 0, dates: 0 });
   const invalid = spawnSync(process.execPath, [metadata, "--repository", f.repository, "--worklogs", join(f.root, "missing", "booking-api-v2"), "--session-root", f.sessions], { encoding: "utf8" });
   assert.notEqual(invalid.status, 0);
-  assert.match(invalid.stderr, /상위 경로는 실제 디렉터리/u);
+  assert.match(invalid.stderr, /data\/worklogs/u);
+});
+
+test("표준 기록 폴더가 아닌 임의 경로에서는 본문을 바꾸거나 지표를 생성하지 않는다", async (t) => {
+  const f = await fixture(t);
+  const custom = join(f.root, "custom");
+  await rename(f.worklogs, custom);
+  await assert.rejects(collectMetadata(f.repository, f.sessions, custom), /data\/worklogs/u);
+  assert.deepEqual(await readdir(custom), ["feature__example.md"]);
+  assert.equal(await readFile(join(custom, "feature__example.md"), "utf8"), body);
+  await assert.rejects(readdir(join(f.root, dataRoot, "metric")), { code: "ENOENT" });
 });
 
 
@@ -1504,7 +1747,7 @@ async function checkoutHistoryFixture(t) {
   const root = await mkdtemp(join(tmpdir(), "worklog-metadata-checkout-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const repository = join(root, "booking-api-v2"), sessions = join(root, "source");
-  const worklogs = join(root, "central", "worklogs", "booking-api-v2");
+  const worklogs = join(root, dataRoot, "worklogs", "booking-api-v2");
   await mkdir(repository);
   await mkdir(join(sessions, "sessions"), { recursive: true });
   await mkdir(worklogs, { recursive: true });
@@ -1603,8 +1846,8 @@ const sessionBranch = "feature/session-files";
 async function sessionFileFixture(t) {
   const root = await mkdtemp(join(tmpdir(), "worklog-session-files-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const repository = join(root, "repository"), source = join(root, "source"), worklogs = join(root, "worklogs");
-  await Promise.all([repository, source, worklogs].map((path) => mkdir(path)));
+  const repository = join(root, "repository"), source = join(root, "source"), worklogs = join(root, dataRoot, "worklogs", "repository");
+  await Promise.all([repository, source, worklogs].map((path) => mkdir(path, { recursive: true })));
   await mkdir(join(source, "sessions"));
   execFileSync("git", ["init", "-q", "-b", "main", repository]);
   const path = join(worklogs, "feature__session-files.md");
@@ -1737,8 +1980,8 @@ test("일반 JSONL이 잘못된 UTF-8이면 기존 worklog byte를 보존한다"
 test("SQLite의 시작 시각이 없어도 종료·경과시간·항목 시각이 일치하면 입력과 작업시간을 복원한다", sqliteTestOptions, async (t) => {
   const root = await mkdtemp(join(tmpdir(), "worklog-duration-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const repository = join(root, "repository"), source = join(root, "source"), worklogs = join(root, "worklogs");
-  await Promise.all([repository, source, worklogs].map((path) => mkdir(path)));
+  const repository = join(root, "repository"), source = join(root, "source"), worklogs = join(root, dataRoot, "worklogs", "repository");
+  await Promise.all([repository, source, worklogs].map((path) => mkdir(path, { recursive: true })));
   execFileSync("git", ["init", "-q", "-b", "main", repository]);
   const body = "# Worklog: feature/duration\n\n## 2026-01-01 작업\n\n변경을 확인했다.\n\n### 변경 사항\n\n- 값을 수정했다.\n\n### 검증 결과\n\n- 검사를 통과했다.\n";
   const path = join(worklogs, "feature__duration.md");
@@ -1793,8 +2036,9 @@ test("잘못된 경과시간·비종료 상태·항목 경계 불일치는 시�
 async function preservationFixture(t) {
   const root = await mkdtemp(join(tmpdir(), "worklog-preservation-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const repository = join(root, "repository"), source = join(root, "source"), worklogs = join(root, "worklogs");
-  for (const path of [repository, source, worklogs]) await mkdir(path);
+  const repository = join(root, "repository"), source = join(root, "source"), worklogs = join(root, dataRoot, "worklogs", "repository");
+  for (const path of [repository, source, worklogs]) await mkdir(path, { recursive: true });
+  execFileSync("git", ["init", "-q", "-b", "main", repository]);
   return { root, repository, source, worklogs, path: join(worklogs, "main.md") };
 }
 
@@ -1840,7 +2084,7 @@ async function scopeFixture(t) {
   const root = await mkdtemp(join(tmpdir(), "worklog-metadata-scope-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const repository = join(root, "booking-api-v2"), sessions = join(root, "source");
-  const worklogs = join(root, "central", "worklogs", "booking-api-v2");
+  const worklogs = join(root, dataRoot, "worklogs", "booking-api-v2");
   await mkdir(repository);
   await mkdir(join(sessions, "sessions"), { recursive: true });
   await mkdir(worklogs, { recursive: true });

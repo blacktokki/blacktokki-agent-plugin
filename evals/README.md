@@ -53,7 +53,7 @@ node scripts/evaluate-harness.mjs score week-uncommitted-not-deployed /tmp/candi
 | 스킬 | 주요 경계 |
 | --- | --- |
 | `review-work-approach` | 대화 제약·기존 구현 재사용, 대상에 설치된 설계 스킬 재사용·조회 실패 시 검토 지속, 후속 구현 범위, 기획 읽기 완결성·미정 정책·착수 판정 |
-| `open-code-review-custom` | 새 작업 트리에서 위임 스킬 설치, 요청한 범위와 기본 브랜치 비교, 기존 문제의 악화, 사용자 영향에 따른 선별 요청과 일반 회귀 검토 구분, 검토 파일 수 |
+| `open-code-review-custom` | 새 작업 트리에서 위임 스킬 설치, 요청한 범위와 기본 브랜치 비교, 기존 문제의 악화, 보고 기준과 외부 연관 소스의 개별 확인, 호출부·구현 양방향 대조와 검증 한계, 검토 파일 수 |
 | `make-weekly-summary` | 작업 기록과 Git 대조, 기간·작성자, 저장소와 목적에 따른 작업 행, 연결된 작업 트리 중복 제거, 저장소별 YAML과 작업공간 통합 JSON의 범위 확인, 일별 시간과 부분 합계, 메시지 응답 |
 
 스킬별 최소 사례 수는 `scripts/evaluate-harness.mjs`의 `MINIMUM_CASES`가 관리한다. 새 사례는 결론을 바꿀 수 있는 입력을 구체적으로 제시한다. 예를 들어 재시도로 인한 중복 알림이 기본 브랜치에도 있었다면 이번 변경이 어떤 발송 경로를 추가했는지 밝혀야 한다.

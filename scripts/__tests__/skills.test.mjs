@@ -40,12 +40,15 @@ test("README 흐름도는 스킬 이름을 한 줄에 표시할 폭을 확보하
   assert.match(block, /^  htmlLabels: false$/mu);
   // 긴 외부 스킬 이름이 기본 폭 200px에서 하이픈을 기준으로 줄바꿈된다.
   assert.ok(Number(block.match(/^    wrappingWidth: (\d+)$/mu)?.[1]) >= 300);
-  // 연결선 끝의 인라인 선언도 포함하고 자료원 원통 [(...)]은 제외한다.
-  const labels = [...chart.matchAll(/\b[\w-]+\[(?!\()([^\]]*)\]/gu)]
+  // 연결선 끝의 인라인 선언도 포함하고 자료원 원통 [(...)]과 하위 프로세스 [[...]]는 제외한다.
+  const labels = [...chart.matchAll(/\b[\w-]+\[(?!\(|\[)([^\]]*)\]/gu)]
     .map(([, label]) => label.replace(/^"(.*)"$/su, "$1"));
   const externalLabels = externalSkills.map((name) => "(외부) " + name);
   assert.deepEqual(labels.sort(), [...builtInSkills, ...externalLabels].sort());
   assert.ok(chart.includes('implementation(["사용자가 요청한 소스 수정"])'), "소스 수정 단계는 캡슐형으로 표시하세요");
+  assert.ok(chart.includes('implementation -.-> worklog[["write-worklog"]]'));
+  assert.ok(chart.includes('worklog -.-> logs[("작업 기록")]'));
+  assert.doesNotMatch(chart, /worklog_(?:path|validate|check)/u);
 });
 
 async function authoredFiles(directory) {
@@ -55,9 +58,9 @@ async function authoredFiles(directory) {
     if (join(directory, entry.name) === join(root, ".codex", "config.toml")) continue;
     if (entry.isDirectory()) {
       if ([skillRoot, join(root, ".agents/skills")].includes(directory) && (externalSkills.includes(entry.name) || entry.name.startsWith(".install-"))) continue;
-      if (join(directory, entry.name) === join(root, ".agents/plugins/blacktokki-agent-plugin/docs/worklogs")) continue;
-      if (directory === join(root, ".agents/plugins") && entry.name.startsWith(".blacktokki-run-")) continue;
-      if (["node_modules", ".git"].includes(entry.name) || join(directory, entry.name) === join(root, "docs", "worklogs")) continue;
+      const plugin = join(root, ".agents/plugins/blacktokki-agent-plugin");
+      if (join(directory, entry.name) === join(plugin, "data")) continue;
+      if (["node_modules", ".git"].includes(entry.name)) continue;
       files.push(...await authoredFiles(join(directory, entry.name)));
     } else if (entry.isFile()) {
       files.push(join(directory, entry.name));
@@ -85,8 +88,6 @@ test("하네스 실행 소스와 에이전트 지침은 특정 제품에 의존�
     let text = await readFile(path, "utf8");
     // 이전 설치의 로컬 설정이 추적되지 않도록 제외한 경로만 허용한다.
     if (path === join(root, ".gitignore")) text = text.replace("/.codex/config.toml", "");
-    // 저장소별 실행 어댑터에는 검증한 호스트 패키지 지정만 허용한다.
-    if (path === join(root, "scripts", "project-plugin.mjs")) text = text.replace(/"@openai\/codex@\d+\.\d+\.\d+"/u, "");
     if (path === join(root, "rules", "external-skills.json")) {
       // 외부 원본의 파일명은 플러그인이 지정한 실행 환경이 아니다. 출처·설치 설정은 그대로 검사한다.
       const pins = JSON.parse(text);
@@ -137,8 +138,10 @@ test("Agent Plugins 1.0.0의 루트 manifest 하나로 패키지를 노출한다
   assert.match(manifest.version, /^\d+\.\d+\.\d+$/u);
   const keys = ["$schema", "name", "version", "description", "author", "homepage", "repository", "license", "keywords", "extensions"];
   for (const key of Object.keys(manifest)) assert.ok(keys.includes(key), key);
-  assert.equal(manifest.extensions["com.openai"].hooks, "./hooks/hooks.json");
-  for (const path of ["mcp.json", ".mcp.json", ".codex-plugin", ".app.json"]) {
+  assert.equal(manifest.extensions["com.openai"].hooks, undefined);
+  const mcp = JSON.parse(await readFile(join(root, "mcp.json"), "utf8"));
+  assert.equal(mcp.$schema, "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json");
+  for (const path of ["hooks", ".mcp.json", ".codex-plugin", ".app.json"]) {
     await assert.rejects(lstat(join(root, path)), { code: "ENOENT" });
   }
   const marketplace = JSON.parse(await readFile(join(root, ".agents", "plugins", "marketplace.json"), "utf8"));
@@ -200,7 +203,7 @@ test("외부 원본은 개발 저장소에서 무시하고 배포할 내장 스�
   }
   for (const name of builtInSkills) {
     const content = await readFile(join(skillRoot, name, "SKILL.md"), "utf8");
-    assert.ok(content.includes("scripts/ensure-skills.mjs REPOSITORY"), name);
+    assert.ok(content.includes("scripts/ensure-skills.mjs REPOSITORY --workspace WORKSPACE"), name);
   }
 });
 
@@ -208,8 +211,9 @@ test("주간 요약은 저장소별 작업 표와 일별 시간 자료를 사용
   const directory = join(skillRoot, "make-weekly-summary");
   const skill = await readFile(join(directory, "SKILL.md"), "utf8");
   const prompt = await readFile(join(directory, "agents/openai.yaml"), "utf8");
-  assert.doesNotMatch(skill + prompt, /하네스|--harness|_metric\/daily\//u);
-  assert.ok(skill.includes("_metric/<브랜치>.json"));
+  assert.doesNotMatch(skill + prompt, /하네스|--harness|metric\/daily\//u);
+  assert.ok(skill.includes("WORKSPACE/.agents/plugins/blacktokki-agent-plugin/data/worklogs/<저장소명>/"));
+  assert.ok(skill.includes("WORKSPACE/.agents/plugins/blacktokki-agent-plugin/data/metric/<브랜치>.json"));
   assert.ok(skill.includes("worklog_metrics.workspace_totals"));
   assert.match(skill, /YAML.*한 번만/u);
   const table = skill.split("### worklog_metrics")[1].split(/\r?\n/u).filter((line) => line.startsWith("|"));

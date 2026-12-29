@@ -6,9 +6,9 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { lstat, readFile, realpath } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep, toNamespacedPath } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import externalSkills from "../rules/external-skills.json" with { type: "json" };
@@ -69,7 +69,7 @@ function unchangedDependency(root, path) {
  * @param {string} repositoryRoot 저장소 경로
  * @returns {string[]} 중복을 제거한 저장소 상대 소스 경로
  */
-function changedSourceFiles(repositoryRoot) {
+export function changedSourceFiles(repositoryRoot) {
   const paths = nulPaths(git(repositoryRoot, ["diff", "--name-only", "-z"]));
   paths.push(...nulPaths(git(repositoryRoot, ["diff", "--cached", "--name-only", "-z"])));
   const untracked = nulPaths(git(repositoryRoot, ["ls-files", "--others", "--exclude-standard", "-z"]));
@@ -84,7 +84,7 @@ function changedSourceFiles(repositoryRoot) {
  */
 function recordedSourceFiles(content) {
   const paths = new Set();
-  const sections = content.split(/^## \d{4}-\d{2}-\d{2} .+$/gmu).slice(1);
+  const sections = content.replaceAll("\r\n", "\n").split(/^## \d{4}-\d{2}-\d{2} .+$/gmu).slice(1);
   for (const section of sections) {
     const headings = [...section.matchAll(/^### (.+)$/gmu)];
     const changes = headings.find((heading) => /변경|수정/u.test(heading[1]));
@@ -117,14 +117,26 @@ export function workspaceWorklogs(workspace = process.env.BLACKTOKKI_WORKSPACE |
 /**
  * @param {string} repositoryPath Git 작업 트리 경로
  * @param {string} [workspace] 세션 시작 경로
- * @returns {string} 예약 이름과 충돌하지 않는 원본 저장소별 기록 디렉터리
- * @throws {Error} 원본을 확인할 수 없거나 기록 디렉터리가 링크인 경우
+ * @returns {string} 저장소별 기록 경로. 직접 연결한 폴더는 Git 원본 쪽 실경로를 반환한다.
+ * @throws {Error} Git 원본을 확인할 수 없거나 링크가 해당 원본의 기록 폴더를 직접 가리키지 않는 경우
  */
 export function worklogDirectory(repositoryPath, workspace) {
-  const { name } = resolveRepositoryIdentity(repositoryPath);
-  const folder = name.replaceAll("%", "%25").replace(/^_(?=metric$)/iu, "%5F");
-  const path = join(workspaceWorklogs(workspace), folder);
+  return repositoryDirectory(resolveRepositoryIdentity(repositoryPath), workspace);
+}
+
+function repositoryDirectory({ name, originalRoot }, workspace) {
+  const central = workspaceWorklogs(workspace);
+  const path = join(central, name);
   const entry = lstatSync(path, { throwIfNoEntry: false });
+  if (entry?.isSymbolicLink()) {
+    // 링크를 따라 원본을 추정하지 않는다. Git이 확인한 표준 위치와 직접 연결 및 실경로를 모두 대조한다.
+    const expected = join(workspaceWorklogs(originalRoot), name);
+    const target = resolve(central, readlinkSync(path));
+    assert(toNamespacedPath(target) === toNamespacedPath(expected)
+      && lstatSync(expected, { throwIfNoEntry: false })?.isDirectory()
+      && realpathSync(path) === expected, "worklog 링크는 Git 원본의 같은 저장소별 실제 디렉터리를 직접 가리켜야 합니다");
+    return expected;
+  }
   assert(!entry || entry.isDirectory() && realpathSync(path) === path, "worklog 경로는 실제 디렉터리여야 합니다");
   return path;
 }
@@ -144,7 +156,7 @@ export function worklogTarget(repositoryPath, selectedBranch, workspace) {
   const branch = selectedBranch ?? git(repositoryRoot, ["branch", "--show-current"]).trim();
   assert(branch, "detached HEAD에서는 브랜치별 worklog을 기록할 수 없습니다");
   git(repositoryRoot, ["check-ref-format", "--branch", branch]);
-  const path = join(worklogDirectory(repositoryPath, workspace), worklogFilename(branch));
+  const path = join(repositoryDirectory(identity, workspace), worklogFilename(branch));
   const entry = lstatSync(path, { throwIfNoEntry: false });
   assert(!entry || (entry.isFile() && entry.nlink === 1), "worklog 경로는 실제 파일이어야 합니다");
   return { repository, branch, path };
@@ -195,9 +207,10 @@ function indentationWidth(text) {
 /**
  * 본문·제목에서 frontmatter와 코드 블록을 제외한다. 목록 본문 들여쓰기는 유지한다.
  * @param {string} content Markdown 본문
+ * @param {{includeQuotes?: boolean}} [options] 인용문도 본문에 포함할지 여부
  * @returns {string[]} 실제 코드를 빈 줄로 바꾼 본문
  */
-function proseLines(content) {
+export function proseLines(content, { includeQuotes = true } = {}) {
   content = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/u, "");
   let fence = null;
   const lists = [];
@@ -222,7 +235,7 @@ function proseLines(content) {
     if (list) lists.push(indentationWidth(list[0]));
     const opening = marker ?? (list && line.slice(list[0].length).match(/^(`{3,}|~{3,})(.*)$/u));
     if (opening) { fence = { marker: opening[1], quoteDepth, listIndent: lists.at(-1) ?? 0 }; return ""; }
-    return line;
+    return !includeQuotes && quoteDepth ? "" : line;
   });
 }
 
@@ -419,33 +432,37 @@ function headingAnchors(content) {
  * @throws {Error} 문서 경계·실제 파일·ATX 제목·URI 검사에 실패하거나 링크 구문을 지원하지 않을 때
  */
 export async function validateDocsLinks(content, path, docsRoot) {
-  path = resolve(path);
   docsRoot = resolve(docsRoot);
   assert(basename(docsRoot) === "docs", "문서 링크의 경계는 플러그인 원본 docs여야 합니다");
+  return validateLocalLinks(content, resolve(path), docsRoot);
+}
+
+async function validateLocalLinks(content, path, root) {
+  const boundary = basename(root);
   const inside = (target) => {
-    const local = relative(docsRoot, target);
+    const local = relative(root, target);
     return local && !isAbsolute(local) && local !== ".." && !local.startsWith(`..${sep}`);
   };
   const checked = new Set();
   const requireFile = async (target) => {
-    assert(inside(target), "문서 링크가 docs 범위를 벗어났습니다");
+    assert(inside(target), `문서 링크가 ${boundary} 범위를 벗어났습니다`);
     if (checked.has(target)) return;
-    const parts = relative(docsRoot, target).split(sep);
+    const parts = relative(root, target).split(sep);
     for (let index = 0; index < parts.length; index++) {
-      const directory = join(docsRoot, ...parts.slice(0, index));
+      const directory = join(root, ...parts.slice(0, index));
       const stat = await lstat(directory);
       assert(stat.isDirectory() && !stat.isSymbolicLink(), "문서 링크 상위 경로는 실제 디렉터리여야 합니다");
     }
     const stat = await lstat(target);
-    assert(stat.isFile() && stat.nlink === 1 && await realpath(target) === target, "문서 링크 대상은 docs 안의 실제 파일이어야 합니다");
+    assert(stat.isFile() && stat.nlink === 1 && await realpath(target) === target, `문서 링크 대상은 ${boundary} 안의 실제 파일이어야 합니다`);
     checked.add(target);
   };
-  assert(/\.md$/iu.test(path), "삽입 문서는 docs 안의 Markdown 파일이어야 합니다");
+  assert(/\.md$/iu.test(path), `삽입 문서는 ${boundary} 안의 Markdown 파일이어야 합니다`);
   await requireFile(path);
   const anchors = new Map([[path, headingAnchors(content)]]);
   let count = 0;
   for (const { href } of markdownLinks(content).links) {
-    assert(!/^(?:file:|[a-z]:[\\/])/iu.test(href), "문서 링크는 docs 안의 상대 경로여야 합니다");
+    assert(!/^(?:file:|[a-z]:[\\/])/iu.test(href), `문서 링크는 ${boundary} 안의 상대 경로여야 합니다`);
     if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/iu.test(href)) continue;
     const hash = href.indexOf("#");
     let filename, fragment;
@@ -453,7 +470,7 @@ export async function validateDocsLinks(content, path, docsRoot) {
       filename = decodeURIComponent(hash < 0 ? href : href.slice(0, hash));
       fragment = hash < 0 ? undefined : decodeURIComponent(href.slice(hash + 1));
     } catch { throw new Error("문서 링크의 URI 인코딩이 올바르지 않습니다"); }
-    assert(!/^(?:file:|[a-z]:[\\/])/iu.test(filename) && !isAbsolute(filename) && !filename.includes("\\") && !filename.includes("\0"), "문서 링크는 docs 안의 상대 경로여야 합니다");
+    assert(!/^(?:file:|[a-z]:[\\/])/iu.test(filename) && !isAbsolute(filename) && !filename.includes("\\") && !filename.includes("\0"), `문서 링크는 ${boundary} 안의 상대 경로여야 합니다`);
     const target = filename ? resolve(dirname(path), filename) : path;
     await requireFile(target);
     if (!/\.md$/iu.test(target)) {
@@ -471,14 +488,17 @@ export async function validateDocsLinks(content, path, docsRoot) {
 }
 
 /**
- * 작업 기록 본문의 링크를 해당 기록이 속한 docs 전체를 기준으로 검사합니다.
+ * 작업 기록 본문의 링크를 해당 기록이 속한 data/worklogs 안에서만 검사합니다.
  * @param {string} content worklog Markdown 본문
- * @param {string} path docs/worklogs/<저장소명> 아래 worklog의 절대 경로
- * @returns {Promise<number>} 확인한 docs 내부 문서 링크 수
+ * @param {string} path data/worklogs/<저장소명> 아래 worklog의 절대 경로
+ * @returns {Promise<number>} 확인한 작업 기록 내부 문서 링크 수
  * @throws {Error} 문서 경계·파일·제목 검사에 실패할 때
  */
 export async function validateWorklogLinks(content, path) {
-  return validateDocsLinks(content, path, dirname(dirname(dirname(path))));
+  path = resolve(path);
+  const root = dirname(dirname(path));
+  assert(basename(root) === "worklogs" && basename(dirname(root)) === "data", "작업 기록의 경계는 data/worklogs여야 합니다");
+  return validateLocalLinks(content, path, root);
 }
 
 /**
@@ -490,7 +510,12 @@ export async function validateWorklogLinks(content, path) {
  * @returns {Promise<{status: "OK", repository: string, branch: string, entries: number, links: number, path: string}>} 검증 결과
  */
 export async function validateWorklog(repositoryPath, selectedBranch, workspace) {
-  const target = worklogTarget(repositoryPath, selectedBranch, workspace);
+  const { record } = await readValidatedWorklog(worklogTarget(repositoryPath, selectedBranch, workspace));
+  return record;
+}
+
+// 형식 검증과 파일 대조가 같은 본문을 사용하도록 한다. 본문은 응답에 포함하지 않는다.
+async function readValidatedWorklog(target) {
   const directory = dirname(target.path);
   for (const path of [dirname(directory), directory]) {
     const metadata = await lstat(path);
@@ -503,7 +528,7 @@ export async function validateWorklog(repositoryPath, selectedBranch, workspace)
   const content = await readFile(target.path, "utf8");
   const entries = validateWorklogContent(content, target.branch);
   const links = await validateWorklogLinks(content, target.path);
-  return { status: "OK", ...target, entries, links };
+  return { record: { status: "OK", ...target, entries, links }, content };
 }
 
 /**
@@ -511,19 +536,23 @@ export async function validateWorklog(repositoryPath, selectedBranch, workspace)
  * @param {string} repositoryPath Git 작업 트리 경로
  * @param {string} [selectedBranch] 조사 대상 작업 브랜치
  * @param {string} [workspace] 세션 시작 경로
- * @throws {Error} 현재 브랜치와 다르거나 변경 파일이 누락된 경우
- * @returns {Promise<{status: "OK"|"SKIPPED", repository: string, branch: string, changedFiles: string[], path?: string}>} 대조 결과
+ * @param {{ requireRecord?: boolean }} [options] requireRecord가 true이면 변경이 없어도 기록을 검증하고 항목·링크 수를 함께 반환합니다.
+ * @throws {Error} 현재 브랜치와 다르거나 기록 검증에 실패하거나 변경 파일이 누락된 경우
+ * @returns {Promise<{status: "OK"|"SKIPPED", repository: string, branch: string, changedFiles: string[], path?: string, entries?: number, links?: number, reason?: string}>} 대조 결과
  */
-export async function checkWorklogCoverage(repositoryPath, selectedBranch, workspace) {
+export async function checkWorklogCoverage(repositoryPath, selectedBranch, workspace, { requireRecord = false } = {}) {
   const identity = resolveRepositoryIdentity(repositoryPath);
   const target = worklogTarget(repositoryPath, selectedBranch, workspace);
   assert(target.branch === git(identity.root, ["branch", "--show-current"]).trim(), "worklog 대조는 현재 checkout 브랜치만 검사합니다");
   const changedFiles = changedSourceFiles(identity.root);
-  if (!changedFiles.length) return { status: "SKIPPED", repository: target.repository, branch: target.branch, changedFiles, reason: "NO_UNCOMMITTED_SOURCE_CHANGES" };
-  const record = await validateWorklog(repositoryPath, target.branch, workspace);
-  const recordedFiles = recordedSourceFiles(await readFile(record.path, "utf8"));
+  if (!changedFiles.length && !requireRecord) {
+    return { status: "SKIPPED", repository: target.repository, branch: target.branch, changedFiles, reason: "NO_UNCOMMITTED_SOURCE_CHANGES" };
+  }
+  const { record, content } = await readValidatedWorklog(target);
+  const recordedFiles = recordedSourceFiles(content);
   const missingFiles = changedFiles.filter((path) => !recordedFiles.has(path));
   assert(!missingFiles.length, `worklog 변경 사항에 소스 파일 기록이 없습니다: ${missingFiles.join(", ")}`);
+  if (requireRecord) return { ...record, changedFiles };
   return { status: "OK", repository: target.repository, branch: target.branch, changedFiles, path: record.path };
 }
 

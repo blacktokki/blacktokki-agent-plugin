@@ -1,9 +1,8 @@
-# 저장소별 설치에 쓰는 소스 압축본에서 개발용 파일만 제외한다.
+# 소스 압축본에서 개발용 파일을 제외한다.
 # 내장 스킬이 참조하는 docs/decisions/는 배포한다.
 /.gitattributes export-ignore
 /.agents/skills export-ignore
-/.agents/plugins/blacktokki-agent-plugin/docs/worklogs export-ignore
-/.agents/plugins/.blacktokki-run-* export-ignore
+/.agents/plugins/blacktokki-agent-plugin/data export-ignore
 /.github export-ignore
 /.gitignore export-ignore
 /AGENTS.md export-ignore

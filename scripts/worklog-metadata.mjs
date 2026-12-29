@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { homedir } from "node:os";
-import { dirname, join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { worklogParts } from "./lib/project-data.mjs";
@@ -195,7 +195,7 @@ export async function withWorklogLock(central, action) {
  * 오늘·미기록·미완성 날짜의 세션·입력·실행 구간을 집계하고 확정치·본문·다른 frontmatter를 보존합니다.
  * @param {string} repository 대상 Git 원본의 절대 경로
  * @param {string} source_root 세션 JSONL과 읽기 전용 SQLite가 있는 경로
- * @param {string} worklogs Git 원본의 브랜치 기록 폴더
+ * @param {string} worklogs 작업공간의 기록 루트 또는 저장소별 기록 폴더
  * @param {object} [options={}] 집계 기준일과 저장 직전 검증 콜백
  * @returns {Promise<object>} 파일·날짜·완전성·읽기 오류 개수
  * @throws {Error} 경로 경계, 입력 해독 또는 집계 중 동시 수정이 확인된 경우
@@ -203,23 +203,22 @@ export async function withWorklogLock(central, action) {
 export async function collect(repository, source_root, worklogs, options = {}) {
   source_root = resolve(source_root ?? join(homedir(), ".codex"));
   worklogs = resolve(worklogs);
+  // 링크를 풀기 전에 호출한 작업공간을 결정해야 통합 JSON이 원본 쪽으로 이동하지 않는다.
+  const suffix = sep + join(...worklogParts);
+  const central = worklogs.endsWith(suffix) ? worklogs : dirname(worklogs);
+  if (!central.endsWith(suffix)) throw new Error("작업공간의 data/worklogs 경로를 지정하세요");
   directory(dirname(worklogs));
-  try { directory(worklogs); }
-  catch (error) {
-    if (error.code === "ENOENT") return { files: 0, dates: 0 };
-    throw error;
-  }
-  worklogs = realpathSync(worklogs);
-  const { collectLocked, collectWorklogs } = await import("./worklog-integration.mjs");
-  const isCentral = (path) => path.endsWith(sep + join(...worklogParts));
-  const central = isCentral(worklogs) ? worklogs : dirname(worklogs);
-  if (isCentral(central)) {
-    const workspace = resolve(central, ...worklogParts.map(() => ".."));
+  if (!lstatSync(worklogs, { throwIfNoEntry: false })) return { files: 0, dates: 0 };
+  const workspace = resolve(central, ...worklogParts.map(() => ".."));
+  if (central !== worklogs) {
     const { worklogDirectory } = await import("./worklog.mjs");
-    if (central !== worklogs && worklogDirectory(repository, workspace) !== worklogs) throw new Error("작업공간과 저장소별 기록 경로가 일치하지 않습니다");
-    return collectWorklogs(repository, source_root, workspace);
+    const expected = worklogDirectory(repository, workspace);
+    if (basename(worklogs) !== basename(expected) || realpathSync(worklogs) !== expected) {
+      throw new Error("작업공간과 저장소별 기록 경로가 일치하지 않습니다");
+    }
   }
-  return withWorklogLock(worklogs, () => collectLocked(worklogs, [{ repository, worklogs }], source_root, options));
+  const { collectWorklogs } = await import("./worklog-integration.mjs");
+  return collectWorklogs(repository, source_root, workspace, [], options);
 }
 
 /**
