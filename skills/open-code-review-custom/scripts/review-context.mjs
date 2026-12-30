@@ -4,7 +4,7 @@
  */
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { proseLines, validateWorklogContent, worklogDirectory, worklogFilename } from "../../../scripts/worklog.mjs";
+import { proseLines, validateWorklogContent, worklogLocation, worklogFilename } from "../../../scripts/worklog.mjs";
 import { unprotectedDataPaths } from "../../../scripts/lib/project-data.mjs";
 
 const title = "코드 리뷰 기준 결정";
@@ -76,10 +76,10 @@ function* decisions(content, file) {
 }
 
 function lookup(repository, workspace) {
-  const directory = worklogDirectory(repository, workspace);
+  const { directory, workspace: root } = worklogLocation(repository, workspace);
   const result = { report: null, relatedSources: null, records: {} };
   if (!lstatSync(directory, { throwIfNoEntry: false })) return result;
-  if (unprotectedDataPaths(workspace, [directory]).length) throw new Error("작업 기록과 지표의 Git 제외 여부를 확인하세요");
+  if (unprotectedDataPaths(root, [directory]).length) throw new Error("작업 기록과 지표의 Git 제외 여부를 확인하세요");
   for (const file of readdirSync(directory)) {
     if (!file.endsWith(".md")) continue;
     const path = join(directory, file);

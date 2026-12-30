@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import externalSkills from "../rules/external-skills.json" with { type: "json" };
 import { classifySensitiveKinds } from "./lib/redaction.mjs";
 import { gitEnvironment, resolveRepositoryIdentity } from "./lib/repositories.mjs";
-import { worklogParts } from "./lib/project-data.mjs";
+import { projectWorkspace, unprotectedDataPaths, worklogParts } from "./lib/project-data.mjs";
 import { worklogFilename } from "./lib/worklog-lib.mjs";
 
 export { worklogFilename };
@@ -130,6 +130,20 @@ export function worklogDirectory(repositoryPath, workspace) {
   return repositoryDirectory(resolveRepositoryIdentity(repositoryPath), workspace);
 }
 
+/**
+ * 단일 저장소의 기록에 적용할 경로와 보호 범위를 함께 결정한다. 전체 지표 집계는 지정된 작업공간에 한정한다.
+ * @param {string} repositoryPath Git 작업 트리 경로
+ * @param {string} [workspace] 세션 시작 경로
+ * @returns {{identity: ReturnType<typeof resolveRepositoryIdentity>, workspace: string, directory: string}} 원본과 기록 경로
+ * @throws {Error} 원본이나 안전한 기록 경로를 확인할 수 없는 경우
+ */
+export function worklogLocation(repositoryPath, workspace = process.env.BLACKTOKKI_WORKSPACE || process.cwd()) {
+  const identity = resolveRepositoryIdentity(repositoryPath);
+  assert(typeof workspace === "string" && workspace.trim(), "작업공간 경로가 필요합니다");
+  const root = projectWorkspace(realpathSync(resolve(workspace)), identity);
+  return { identity, workspace: root, directory: repositoryDirectory(identity, root) };
+}
+
 function repositoryDirectory({ name, originalRoot }, workspace) {
   const central = workspaceWorklogs(workspace);
   const path = join(central, name);
@@ -152,20 +166,23 @@ function repositoryDirectory({ name, originalRoot }, workspace) {
  * @param {string} repositoryPath Git 작업 트리 경로
  * @param {string} [selectedBranch] 현재 checkout과 다른 조사 대상 브랜치
  * @param {string} [workspace] 세션 시작 경로
+ * @param {{checkProtection?: boolean}} [options] 기록과 지표의 Git 보호 여부도 조회할지 지정
  * @throws {Error} 브랜치 또는 기록 경로가 안전하지 않은 경우
- * @returns {{repository: string, branch: string, path: string}} 현재 대상
+ * @returns {{repository: string, branch: string, path: string, unprotectedPaths?: string[]}} 현재 대상
  */
-export function worklogTarget(repositoryPath, selectedBranch, workspace) {
-  const identity = resolveRepositoryIdentity(repositoryPath);
+export function worklogTarget(repositoryPath, selectedBranch, workspace, { checkProtection = false } = {}) {
+  const { identity, workspace: root, directory } = worklogLocation(repositoryPath, workspace);
   const repositoryRoot = identity.root;
   const repository = identity.name;
   const branch = selectedBranch ?? git(repositoryRoot, ["branch", "--show-current"]).trim();
   assert(branch, "detached HEAD에서는 브랜치별 worklog을 기록할 수 없습니다");
   git(repositoryRoot, ["check-ref-format", "--branch", branch]);
-  const path = join(repositoryDirectory(identity, workspace), worklogFilename(branch));
+  const path = join(directory, worklogFilename(branch));
   const entry = lstatSync(path, { throwIfNoEntry: false });
   assert(!entry || (entry.isFile() && entry.nlink === 1), "worklog 경로는 실제 파일이어야 합니다");
-  return { repository, branch, path };
+  const target = { repository, branch, path };
+  if (checkProtection) target.unprotectedPaths = unprotectedDataPaths(root, [directory], [path]);
+  return target;
 }
 
 /**

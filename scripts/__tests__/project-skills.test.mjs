@@ -121,6 +121,22 @@ test("사용자 설치본은 로컬 마켓플레이스 없이 세션 작업공�
   for (const name of f.names) assert.ok(read(join(f.base, ".gitignore")).includes("/.agents/skills/" + name + "/"));
 });
 
+test("형제 저장소의 기존 공용 기록이 있으면 상위 스킬을 재사용하고 대상 저장소를 수정하지 않는다", (t) => {
+  const f = fixture(t);
+  const session = join(f.base, "projects");
+  mkdirSync(session);
+  const first = f.run(f.base, "--workspace", f.base);
+  assert.equal(first.status, 0, first.stderr);
+  mkdirSync(join(f.base, ".agents/plugins/blacktokki-agent-plugin/data/worklogs/checkout"), { recursive: true });
+  const again = f.run(f.cwd, "--workspace", session);
+  assert.equal(again.status, 0, again.stderr);
+  assert.deepEqual(JSON.parse(again.stdout).skills, JSON.parse(first.stdout).skills.map((item) => ({ ...item, installed: false })));
+  for (const root of [f.tree, f.project, session]) {
+    assert.equal(existsSync(join(root, ".agents")), false);
+    assert.equal(existsSync(join(root, ".gitignore")), false);
+  }
+});
+
 test("세션 루트가 다른 Git 작업 트리이거나 대상이 루트 밖이면 대상 저장소에만 준비한다", (t) => {
   const f = fixture(t);
   for (const workspace of [f.project, f.cwd, f.installation]) {

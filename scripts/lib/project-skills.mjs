@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { gitEnvironment, resolveRepositoryIdentity } from "./repositories.mjs";
-import { ensureDataIgnores, ensureSkillIgnores, outsideGitTree } from "./project-data.mjs";
+import { ensureDataIgnores, ensureSkillIgnores, outsideGitTree, projectWorkspace } from "./project-data.mjs";
 
 const run = promisify(execFile);
 const plugin = resolve(import.meta.dirname, "../..");
@@ -36,8 +36,10 @@ function installationBase(repository, workspace) {
     if (child) resolveRepositoryIdentity(target);
     return { root: sessionRoot, originalRoot: sessionRoot, parts };
   }
-  const { root, originalRoot } = resolveRepositoryIdentity(target);
-  return { root, originalRoot, parts, workspace: sessionRoot };
+  const identity = resolveRepositoryIdentity(target);
+  const shared = projectWorkspace(sessionRoot, identity);
+  if (shared !== sessionRoot) return { root: shared, originalRoot: shared, parts };
+  return { ...identity, parts, workspace: sessionRoot };
 }
 
 function location({ root, parts }, name, create = false) {

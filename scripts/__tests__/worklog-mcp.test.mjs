@@ -112,6 +112,24 @@ test("상위 작업공간의 경로와 양식을 제공하고 에이전트가 �
   assert.equal(existsSync(join(dirname(dirname(dirname(target.path))), "metric")), false);
 });
 
+test("형제 저장소의 기록과 지표는 상위에 해당 원본의 실제 기록 폴더가 있을 때만 함께 전환한다", (t) => {
+  const { workspace, repository, root } = fixture(t);
+  const sibling = join(workspace, "projects");
+  mkdirSync(sibling);
+  const args = { workspace: sibling, repository: root };
+  const data = ".agents/plugins/blacktokki-agent-plugin/data";
+  const logs = join(workspace, data, "worklogs");
+  mkdirSync(join(logs, "other"), { recursive: true });
+  assert.equal(tool("worklog_path", args).path, join(sibling, data, "worklogs", repository, "feature__log.md"));
+  mkdirSync(join(logs, repository));
+  const metric = join(workspace, data, "metric");
+  execFileSync("git", ["init", "-q", metric]);
+  const target = tool("worklog_path", args);
+  assert.equal(target.path, join(logs, repository, "feature__log.md"));
+  assert.deepEqual(target.unprotectedPaths, [metric]);
+  assert.equal(existsSync(join(sibling, ".agents")), false);
+});
+
 test("MCP는 하위 작업공간의 기록과 통합 지표 제외 여부를 쓰기 없이 각각 확인한다", (t) => {
   const { root } = fixture(t);
   const workspace = join(root, "app");

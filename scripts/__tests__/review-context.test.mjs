@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -42,6 +42,30 @@ test("조회와 초안 생성은 기록을 만들지 않고 확정한 필드만 
   assert.deepEqual(result.relatedSources, ["calendar-web", "calendar-app"]);
   assert.equal(result.records.relatedSources.file, "main.md");
   assert.equal(f.read(f.repo, f.repo).relatedSources, null);
+});
+
+test("Git 밖의 형제 폴더에서만 공용 리뷰 기본값을 읽고 세션에 따로 기록하지 않는다", (t) => {
+  const f = fixture(t);
+  f.write("main", draft({ report: "사용자 피해가 큰 문제만", relatedSources: ["calendar-web"] }, early));
+  const session = join(f.workspace, "projects");
+  mkdirSync(session);
+  assert.deepEqual(f.read(f.repo, session), f.read());
+  assert.equal(existsSync(join(session, ".agents")), false);
+  const nested = join(session, "nested");
+  mkdirSync(nested);
+  assert.equal(f.read(f.repo, nested).report, null);
+  execFileSync("git", ["init", "-q", session]);
+  assert.equal(f.read(f.repo, session).report, null);
+});
+
+test("상위의 .agents 링크를 통해 다른 작업공간의 기본값을 가져오지 않는다", (t) => {
+  const f = fixture(t);
+  const other = fixture(t);
+  other.write("main", draft({ report: "일반" }, early));
+  symlinkSync(join(other.workspace, ".agents"), join(f.workspace, ".agents"), "junction");
+  const session = join(f.workspace, "projects");
+  mkdirSync(session);
+  assert.equal(f.read(f.repo, session).report, null);
 });
 
 test("원본의 모든 브랜치에서 항목마다 최근 결정을 사용하고 다른 작업 트리에서도 읽는다", (t) => {

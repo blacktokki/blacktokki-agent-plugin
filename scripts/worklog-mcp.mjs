@@ -3,10 +3,9 @@
  * 파일 작성은 에이전트가 담당한다. 지표 수집과 외부 스킬 설치는 실행하지 않는다.
  * @module worklog-mcp
  */
-import { dirname, isAbsolute, resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import manifest from "../plugin.json" with { type: "json" };
-import { unprotectedDataPaths } from "./lib/project-data.mjs";
 import { WORKLOG_LINK_GUIDANCE, worklogTarget, checkWorklogCoverage } from "./worklog.mjs";
 
 const versions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -24,10 +23,9 @@ const inputSchema = {
 };
 
 function pathWithTemplate(repository, branch, workspace) {
-  const target = worklogTarget(repository, branch, workspace);
+  const target = worklogTarget(repository, branch, workspace, { checkProtection: true });
   return {
     ...target,
-    unprotectedPaths: unprotectedDataPaths(workspace, [dirname(target.path)], [target.path]),
     header: "# Worklog: " + target.branch,
     entryTemplate: [
       "## YYYY-MM-DD 작업명", "", "결과 요약", "",

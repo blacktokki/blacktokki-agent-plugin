@@ -52,6 +52,7 @@
 ### 실행 시점과 위치
 1. 내장 스킬을 처음 사용하거나 사용자가 준비를 요청할 때만 `npx skills add`로 누락된 스킬을 설치한다. 플러그인 설치, 세션 시작과 작업 기록 도구 호출 시에는 내려받지 않는다.
 2. 기본 설치 위치는 현재 작업 트리의 `.agents/skills/`다. Git 작업 트리 밖의 상위 폴더에서 세션을 시작하면 하위 저장소들이 상위 폴더의 외부 스킬을 공유한다.
+   세션 폴더와 Git 작업 트리 및 원본이 같은 부모 바로 아래에 있으면 [작업공간과 저장소](#작업공간과-저장소)의 공용 기록 선택 규칙을 스킬에도 적용한다.
 3. `<PLUGIN_ROOT>`는 현재 읽은 `SKILL.md`의 실제 디렉터리에서 두 단계 위로 정한다. 사용자 설치 캐시의 경로나 버전 문자열을 고정하지 않는다.
 4. 사용자 설치본은 `node "<PLUGIN_ROOT>/scripts/ensure-skills.mjs" REPOSITORY --workspace WORKSPACE`로 준비한다. `REPOSITORY`에는 실제 작업 트리를, `WORKSPACE`에는 세션을 시작한 루트를 지정한다.
 5. 개발 원본에서는 `node scripts/ensure-skills.mjs .`로 준비한다.
@@ -73,6 +74,7 @@
 1. 기록 명령은 플러그인 루트에서 실행하며 `REPOSITORY`에 대상 Git 작업 트리나 하위 폴더를 지정한다. 디렉터리를 옮겨도 `WORKSPACE`는 세션을 시작한 작업공간의 절대 경로로 고정한다.
 2. 작업공간은 Git 저장소가 아니어도 되며 여러 루트가 열려 있으면 해당 세션의 프로젝트 루트를 사용한다. CLI에서는 `--workspace`, `BLACKTOKKI_WORKSPACE` 환경 변수, 명령 실행 경로 순으로 적용한다.
 3. 같은 작업공간의 같은 Git 원본과 브랜치는 `WORKSPACE/.agents/plugins/blacktokki-agent-plugin/data/worklogs/<저장소명>/<브랜치>.md`를 공유한다. 여러 저장소나 브랜치를 수정하면 각 파일에 해당 변경을 기록한다.
+   Git 관리 밖의 세션 폴더와 작업 트리 및 원본이 형제이고 공통 부모에 해당 원본의 실제 기록 폴더가 있으면 단일 저장소의 기록과 리뷰 기본값은 그 부모에서 찾는다. 홈·파일 시스템 루트·링크는 제외한다. `WORKSPACE` 인자와 전체 지표 집계 범위는 그대로 둔다.
 4. 처음 쓰기 전에 `data/worklogs/`와 `data/metric/` 각각에서 가장 가까운 Git 작업 트리를 찾아 `git check-ignore`로 폴더와 작성할 Markdown·JSON 파일이 모두 제외됐는지 확인한다. [외부 스킬 준비](#외부-스킬-준비) 전에는 두 폴더의 제외 규칙만 보완하고 이미 추적 중인 파일이 있으면 쓰기를 중단해 알린다.
 ### 경로 조회와 작성
 1. `node scripts/worklog.mjs path REPOSITORY --workspace WORKSPACE`는 파일을 만들지 않고 작성할 경로를 반환한다. `detached HEAD`에서 기존 기록을 찾을 때는 `path`와 `validate`에서 저장소 경로 뒤에 브랜치 이름을 지정한다.

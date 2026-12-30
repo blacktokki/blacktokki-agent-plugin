@@ -1,6 +1,7 @@
 /** 작업 트리별 스킬과 세션 작업공간의 로컬 기록 경계. 경로 조회와 세션 시작은 파일을 쓰지 않는다. */
 import { spawnSync } from "node:child_process";
 import { closeSync, fstatSync, lstatSync, openSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
 import pins from "../../rules/external-skills.json" with { type: "json" };
 import { gitEnvironment } from "./repositories.mjs";
@@ -35,6 +36,25 @@ function gitRootFor(folder) {
 export function outsideGitTree(root) {
   if (!lstatSync(root).isDirectory()) throw new Error("작업공간에는 디렉터리를 지정하세요");
   return !gitRootFor(root);
+}
+
+/**
+ * @param {string} session 세션 시작 폴더의 실제 경로
+ * @param {{name: string, root: string, originalRoot: string}} identity Git이 확인한 원본과 작업 트리
+ * @returns {string} 해당 원본의 스킬과 기록을 공유하는 작업공간
+ * @throws {Error} 디렉터리 또는 Git 경계를 검사할 수 없는 경우
+ */
+export function projectWorkspace(session, { name, root, originalRoot }) {
+  const parent = dirname(session);
+  if (parent === dirname(parent) || parent === homedir() || dirname(root) !== parent ||
+      dirname(originalRoot) !== parent || !outsideGitTree(session)) return session;
+  // 형제 저장소의 공용 기록이 이미 있는 경우에만 한 단계 위를 사용한다. 링크는 따라가지 않는다.
+  let path = parent;
+  for (const part of [...worklogParts, name]) {
+    path = join(path, part);
+    if (!lstatSync(path, { throwIfNoEntry: false })?.isDirectory()) return session;
+  }
+  return realpathSync(path) === path ? parent : session;
 }
 
 const gitPath = (root, path) => relative(root, path).split(sep).join("/");
