@@ -10,18 +10,15 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { parseEvaluationMarkdown } from "./lib/evaluation-case.mjs";
-import { WORKLOG_LINK_GUIDANCE } from "./worklog.mjs";
+import { WORKLOG_DIRECTION_GUIDANCE, WORKLOG_LINK_GUIDANCE } from "./worklog.mjs";
 import { classifySensitiveKinds } from "./lib/redaction.mjs";
 
 const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const defaultCasesRoot = join(pluginRoot, "evals");
+const MAX_CASES = 64;
 const ORIGINS = new Set(["synthetic", "sanitized-user-feedback"]);
 const ASSERTION_TYPES = new Set(["equals", "includes", "contains", "excludes"]);
-const MINIMUM_CASES = new Map([
-  ["open-code-review-custom", 3],
-  ["review-work-approach", 3],
-  ["make-weekly-summary", 5],
-]);
+const BUILTIN_SKILLS = ["open-code-review-custom", "review-work-approach", "make-weekly-summary"];
 
 const TAXONOMY = {
   version: 1,
@@ -225,7 +222,7 @@ async function evaluationTargets(mcpPath) {
   const { mcpServers } = await readJson(mcpPath);
   assertValid(isRecord(mcpServers), "mcp.json에 mcpServers가 필요합니다.");
   const targets = new Map([["unclassified", "unclassified"]]);
-  for (const [type, names] of [["skill", MINIMUM_CASES.keys()], ["mcp", Object.keys(mcpServers)]]) {
+  for (const [type, names] of [["skill", BUILTIN_SKILLS], ["mcp", Object.keys(mcpServers)]]) {
     for (const name of names) {
       assertValid(!targets.has(name), `평가 대상 이름이 충돌합니다: ${name}`);
       targets.set(name, type);
@@ -235,10 +232,10 @@ async function evaluationTargets(mcpPath) {
 }
 
 /**
- * 대상별 Markdown을 읽고 공통 구조와 스킬별 채점 사례의 최소 수를 검사한다.
+ * 대상별 Markdown을 읽고 사례의 구조와 참조를 검증한 뒤 대상별·방식별로 집계한다.
  * @param {{casesRoot?: string, mcpPath?: string}} [options] 평가 사례 폴더와 MCP 설정 경로
  * @returns {Promise<object>} 분류 규칙, 평가 사례와 대상별·방식별 수
- * @throws {Error} 대상, 문서 형식, 중복 ID 또는 최소 사례 수가 잘못됐을 때
+ * @throws {Error} 대상, 형식, ID, 대조 참조가 잘못됐거나 전체 사례 수가 상한을 넘을 때
  */
 export async function loadEvaluationSuite({ casesRoot = defaultCasesRoot, mcpPath = join(pluginRoot, "mcp.json") } = {}) {
   validateTaxonomy(TAXONOMY);
@@ -264,6 +261,7 @@ export async function loadEvaluationSuite({ casesRoot = defaultCasesRoot, mcpPat
         const item = { id, target, type, ...parseEvaluationMarkdown(source) };
         if (type === "skill") item.skill = target;
         if (target === "write-worklog" && item.scope === "shared-docs") item.task.guidance = WORKLOG_LINK_GUIDANCE;
+        if (target === "write-worklog" && item.scope === "development-direction") item.task.guidance = WORKLOG_DIRECTION_GUIDANCE;
         validateEvaluationCase(item, TAXONOMY);
         if (item.mode === "scored") publicEvaluationCase(item);
         cases.push(item);
@@ -281,10 +279,7 @@ export async function loadEvaluationSuite({ casesRoot = defaultCasesRoot, mcpPat
       assertValid(ids.has(item.contrastOf) && item.contrastOf !== item.id, `${item.id}의 contrastOf가 잘못됐습니다.`);
     }
   }
-  for (const [skill, minimum] of MINIMUM_CASES) {
-    const scored = cases.filter((item) => item.skill === skill && item.mode === "scored");
-    assertValid(scored.length >= minimum, `${skill} 채점 사례가 최소 ${minimum}개 필요합니다.`);
-  }
+  assertValid(cases.length <= MAX_CASES, `전체 평가 사례는 최대 ${MAX_CASES}개입니다. 현재 ${cases.length}개입니다.`);
   return { taxonomy: structuredClone(TAXONOMY), cases, counts, modes };
 }
 

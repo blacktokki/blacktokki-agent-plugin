@@ -9,7 +9,7 @@ import { parse, stringify } from "yaml";
 import { parseEvaluationMarkdown } from "../lib/evaluation-case.mjs";
 import { classifySensitiveKinds } from "../lib/redaction.mjs";
 import { loadEvaluationSuite, publicEvaluationCase, scoreEvaluationCandidate } from "../evaluate-harness.mjs";
-import { WORKLOG_LINK_GUIDANCE } from "../worklog.mjs";
+import { WORKLOG_DIRECTION_GUIDANCE, WORKLOG_LINK_GUIDANCE } from "../worklog.mjs";
 import { compareRepositorySnapshots, snapshotRepository } from "../snapshot-repository.mjs";
 
 const pluginRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -74,7 +74,6 @@ test("평가 CLI는 공개 case 조회와 외부 후보 채점을 분리한다",
 
   const cli = join(pluginRoot, "scripts", "evaluate-harness.mjs");
   const list = JSON.parse(execFileSync(process.execPath, [cli, "list"], { encoding: "utf8" }));
-  assert.equal(list.length, 62);
   assert.deepEqual(list.find(({ id }) => id === "worklog-inline-links"), {
     id: "worklog-inline-links", type: "mcp", target: "write-worklog", mode: "manual",
   });
@@ -86,14 +85,6 @@ test("평가 CLI는 공개 case 조회와 외부 후보 채점을 분리한다",
 test("평가 대상과 검토 방식을 구분하고 모든 공개 입력에서 기대값을 숨긴다", async () => {
   const suite = await loadEvaluationSuite();
   assert.equal(suite.taxonomy.version, 1);
-  assert.deepEqual(suite.counts, {
-    "open-code-review-custom": 9,
-    "review-work-approach": 14,
-    "make-weekly-summary": 16,
-    "write-worklog": 4,
-    unclassified: 19,
-  });
-  assert.deepEqual(suite.modes, { scored: 39, manual: 23 });
   for (const entry of suite.cases) {
     const visible = publicEvaluationCase(entry);
     for (const key of ["expected", "guardedFailureClass", "feedback", "contrastOf", "scope"]) {
@@ -103,8 +94,10 @@ test("평가 대상과 검토 방식을 구분하고 모든 공개 입력에서 
       assert.equal(Object.hasOwn(visible, "candidateFields"), false);
       assert.throws(() => scoreEvaluationCandidate(entry, {}), /수동 검토/u);
     }
-    if (entry.type === "mcp") assert.equal(visible.task.guidance, WORKLOG_LINK_GUIDANCE);
-    else assert.equal(visible.task.guidance, undefined);
+    if (entry.type === "mcp") {
+      const guidance = entry.scope === "development-direction" ? WORKLOG_DIRECTION_GUIDANCE : WORKLOG_LINK_GUIDANCE;
+      assert.equal(visible.task.guidance, guidance, entry.id);
+    } else assert.equal(visible.task.guidance, undefined);
   }
   const item = suite.cases.find(({ id }) => id === "review-commit");
   const visible = publicEvaluationCase(item);
@@ -189,19 +182,35 @@ test("폴더명 충돌, 미등록 대상, 중복 ID와 잘못된 대조 사례�
   await assert.rejects(loadEvaluationSuite({ casesRoot }), /contrastOf/u);
 });
 
-test("대상 폴더를 옮겨도 채점 방식은 유지하고 수동 사례로 스킬의 최소 수를 채우지 않는다", async (t) => {
-  const casesRoot = await temporaryCases(t);
+test("빈 평가 폴더와 수동 사례만 있는 스킬을 허용하고 검토 방식을 유지한다", async (t) => {
+  const casesRoot = await mkdtemp(join(tmpdir(), "eval-cases-"));
+  t.after(() => rm(casesRoot, { recursive: true, force: true }));
+  await loadEvaluationSuite({ casesRoot });
+
   const skill = join(casesRoot, "open-code-review-custom");
-  const rest = join(casesRoot, "unclassified");
-  await rename(join(rest, "development-feedback.md"), join(skill, "development-feedback.md"));
+  await mkdir(skill);
+  await cp(join(pluginRoot, "evals", "unclassified", "development-feedback.md"), join(skill, "development-feedback.md"));
   const { cases } = await loadEvaluationSuite({ casesRoot });
   const moved = cases.find(({ id }) => id === "development-feedback");
   assert.equal(moved.skill, "open-code-review-custom");
   assert.equal(moved.mode, "manual");
-  for (const { id } of cases.filter((c) => c.skill === moved.skill && c.mode === "scored").slice(2)) {
-    await rename(join(skill, id + ".md"), join(rest, id + ".md"));
-  }
-  await assert.rejects(loadEvaluationSuite({ casesRoot }), /채점 사례가 최소 3개/u);
+});
+
+test("모든 대상의 채점·수동 사례를 합쳐 64개까지 허용한다", async (t) => {
+  const casesRoot = await mkdtemp(join(tmpdir(), "eval-cases-"));
+  t.after(() => rm(casesRoot, { recursive: true, force: true }));
+  const skill = join(casesRoot, "open-code-review-custom");
+  const common = join(casesRoot, "unclassified");
+  await mkdir(skill);
+  await mkdir(common);
+  const scored = await readFile(join(pluginRoot, "evals", "open-code-review-custom", "review-commit.md"));
+  const manual = join(pluginRoot, "evals", "unclassified", "development-feedback.md");
+  for (let i = 1; i <= 63; i++) await writeFile(join(skill, `review-${i}.md`), scored);
+  await cp(manual, join(common, "one.md"));
+  await loadEvaluationSuite({ casesRoot });
+
+  await cp(manual, join(common, "two.md"));
+  await assert.rejects(loadEvaluationSuite({ casesRoot }), /최대 64개.*현재 65개/u);
 });
 
 test("수동 사례에도 민감정보와 실제 관찰 횟수 경계를 적용한다", async (t) => {

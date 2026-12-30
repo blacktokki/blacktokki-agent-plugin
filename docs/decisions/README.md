@@ -18,3 +18,4 @@
 - [날짜별 메트릭을 보존하고 확인된 값만 집계한다](2605-preserve-daily-worklog-metrics.md) (accepted, 2026-12-03)
 - [작업공간의 브랜치별 통합 지표를 저장한다](2606-integrate-shared-worklog-metrics.md) (accepted, 2026-12-07)
 - [업무 간 동시 작업 시간을 기본 세션별 실행 구간으로 계산한다](2607-measure-concurrent-sessions.md) (accepted, 2026-12-24)
+- [업무 페르소나를 바탕으로 개발 방향의 결정·재검토·기록 기준을 정한다](2608-check-development-decisions.md) (proposed, 2026-12-30)

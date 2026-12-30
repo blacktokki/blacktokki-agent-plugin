@@ -13,7 +13,7 @@ node scripts/evaluate-harness.mjs show week-uncommitted-not-deployed
 node scripts/evaluate-harness.mjs show worklog-inline-links
 ```
 
-1. `check`로 전체 사례의 구조, 민감정보, 실패 분류, 승격 규칙과 스킬별 최소 채점 사례 수를 확인한다. `list`에서 평가 대상(`target`), 유형(`type`), 평가 방식(`mode`)과 ID를 확인한다.
+1. `check`로 사례의 구조, 민감정보, 실패 분류와 승격 규칙을 확인한다. 전체 사례 수가 64개를 넘으면 검사가 실패한다. `list`에서 평가 대상(`target`), 유형(`type`), 평가 방식(`mode`)과 ID를 확인한다.
 2. `show`로 공개 입력을 준비한다. 독립 검토자에게 해당 지침과 공개 입력만 제공한다. 원본 문서에는 기대 결과와 피드백이 들어 있다.
 3. `scored`는 응답에서 확인한 결정, 근거와 한계를 `candidateFields`와 `candidateTypes`에 맞춰 후보 JSON으로 정리한다. `caseId`와 지정된 필드만 쓰고 문자열과 문자열 배열을 구분한다. 아래 경로를 준비한 파일로 바꿔 채점한다.
 4. `manual`은 응답을 받은 뒤 원본 문서의 기대 결과와 하나씩 대조한다. `score`는 수동 검토 사례를 거절한다. 두 방식 모두 확인하지 못한 행동은 미검증으로 남긴다. 정답을 보고 작성한 후보는 행동 평가에 포함하지 않는다.
@@ -26,9 +26,11 @@ node scripts/evaluate-harness.mjs score week-uncommitted-not-deployed /tmp/candi
 
 `evals/<대상>/<id>.md`에 한 사례씩 둔다. 폴더 이름으로 평가 대상을, 확장자를 뺀 파일명으로 ID를 결정한다. ID는 영문 소문자와 숫자를 하이픈으로 이어 작성하며 모든 대상에서 고유해야 한다.
 
+모든 대상의 채점 사례(`scored`)와 수동 검토 사례(`manual`)를 합쳐 최대 64개까지 둔다. 대상별·방식별 최소 수는 없다. 상한에 도달하면 같은 판단을 다루는 사례를 합치되 서로 다른 입력 조건과 기대 결과를 보존한다.
+
 | 대상 폴더 | 분류 기준 |
 | --- | --- |
-| `make-weekly-summary`, `open-code-review-custom`, `review-work-approach` | [평가 도구](../scripts/evaluate-harness.mjs)의 `MINIMUM_CASES`에 등록된 내장 스킬의 판단 |
+| `make-weekly-summary`, `open-code-review-custom`, `review-work-approach` | [평가 도구](../scripts/evaluate-harness.mjs)에 등록된 내장 스킬의 판단 |
 | `write-worklog` | [MCP 설정](../mcp.json)의 `mcpServers`에 등록된 서버의 지침과 도구 사용 |
 | `unclassified` | 특정 스킬이나 MCP에 귀속되지 않는 공통 지침 |
 
@@ -42,6 +44,12 @@ node scripts/evaluate-harness.mjs score week-uncommitted-not-deployed /tmp/candi
 - [수동 사례](unclassified/docs-only-link-scope.md)는 `mode: manual`을 지정하고 `## 기대 결과`에 검토 기준을 목록으로 쓴다. 비교할 문서가 있으면 `## 원문`과 `## 기대 본문`에 백틱 네 개로 감싼 `markdown` 코드 블록을 둔다. 문서가 여러 개면 각 제목 뒤에 경로를 인라인 코드로 적고 첫 원문을 주 문서로 사용한다. 변경하지 않을 보조 문서는 `## 유지할 경로`에 목록으로 적는다.
 
 ## 수동 검토 사례
+
+### 개발 방향과 재검토
+
+[할인 계산](review-work-approach/approach-confirm-direction.md)에서는 기존 결정과 미정인 정책을 구분하는지, [알림 재검토](review-work-approach/approach-recheck-open-path.md)에서는 추가로 확인한 경로와 검증 한계에 따라 결론을 조정하는지 확인한다.
+
+[구현 후 기록](write-worklog/direction-confirmed.md)에는 `worklog_path`의 개발 방향 지침을 `task.guidance`로 제공한다. 사용자가 확정한 범위와 보류한 선택을 구분하는지 확인한다.
 
 ### 문서 본문 연결
 
@@ -74,11 +82,11 @@ node scripts/evaluate-harness.mjs score week-uncommitted-not-deployed /tmp/candi
 
 | 스킬 | 주요 경계 |
 | --- | --- |
-| `review-work-approach` | 대화 제약·기존 구현 재사용, 대상에 설치된 설계 스킬 재사용·조회 실패 시 검토 지속, 후속 구현 범위, 기획 읽기 완결성·미정 정책·착수 판정 |
+| `review-work-approach` | 대화 제약·기존 구현 재사용, 과거 결정의 범위와 반례, 질문과 재검토, 대상에 설치된 설계 스킬 재사용·조회 실패 시 검토 지속, 후속 구현 범위, 기획 읽기 완결성·미정 정책·착수 판정 |
 | `open-code-review-custom` | 새 작업 트리에서 위임 스킬 설치, 요청한 범위와 기본 브랜치 비교, 기존 문제의 악화, 보고 기준과 외부 연관 소스의 개별 확인, 호출부·구현 양방향 대조와 검증 한계, 검토 파일 수 |
 | `make-weekly-summary` | 작업 기록과 Git 대조, 기간·작성자, 저장소와 목적에 따른 작업 행, 연결된 작업 트리 중복 제거, 저장소별 YAML과 작업공간 통합 JSON의 범위 확인, 일별 시간과 부분 합계, 메시지 응답 |
 
-스킬별 최소 사례 수는 `scored`만 집계하며 `scripts/evaluate-harness.mjs`의 `MINIMUM_CASES`가 관리한다. 새 사례는 결론을 바꿀 수 있는 입력을 구체적으로 제시한다. 예를 들어 재시도로 인한 중복 알림이 기본 브랜치에도 있었다면 이번 변경이 어떤 발송 경로를 추가했는지 밝혀야 한다.
+새 사례는 결론을 바꿀 수 있는 입력을 구체적으로 제시한다. 예를 들어 재시도로 인한 중복 알림이 기본 브랜치에도 있었다면 이번 변경이 어떤 발송 경로를 추가했는지 밝혀야 한다.
 
 ## 실패 분류
 

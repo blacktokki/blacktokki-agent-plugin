@@ -93,6 +93,17 @@ test("확인 시각이 같은 상충 결정은 해당 항목만 다시 묻는다
   assert.deepEqual(result.relatedSources, []);
 });
 
+test("일반 작업의 개발 방향은 코드 리뷰 기본값으로 읽지 않는다", (t) => {
+  const f = fixture(t);
+  f.write("main", draft({ report: "일반", relatedSources: [] }, early));
+  const before = f.read();
+  const change = draft({ report: "사용자 피해가 큰 문제만", relatedSources: ["calendar-web"] }, late)
+    .replace("코드 리뷰 기준 결정", "화면 표시 변경")
+    .replace("### 변경 사항", "### 개발 방향\n\n- 이번 화면에 한해 표시 대상을 제한한다.\n\n### 변경 사항");
+  f.write("feature/display", change);
+  assert.deepEqual(f.read(), before);
+});
+
 test("본문의 과거 기록과 인용·코드 예시를 결정으로 오인하지 않는다", (t) => {
   const f = fixture(t);
   const entry = draft({ report: "일반" }, early);

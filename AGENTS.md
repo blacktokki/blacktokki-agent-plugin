@@ -23,7 +23,7 @@
 2. [작업 기록 명령](scripts/worklog.mjs)은 기록 경로를 결정하고 내용을 검증한다. 지표 집계는 `scripts/worklog-metadata.mjs`, `scripts/worklog-integration.mjs`, `scripts/lib/worklog-lib.mjs`에서 처리한다.
 ### 작업 기록 MCP (`write-worklog`)
 1. `mcp.json`에 등록한 `scripts/worklog-mcp.mjs`에서 [일반 소스 수정의 기록 절차](README.md#일반-소스-수정도-작업-기록에-남기기)를 `instructions`로 전달한다. `worklog_path`와 `worklog_check`만 제공하고 `scripts/__tests__/worklog-mcp.test.mjs`로 검사한다.
-2. 두 도구에 `workspace`로 세션 시작 폴더의 절대 경로를 지정한다. `repository`는 실제 수정한 작업 트리의 절대 경로나 `workspace` 기준 상대 경로이며 생략하면 `workspace`를 사용한다.
+2. 두 도구에 `workspace`로 세션 시작 폴더의 절대 경로를 지정한다. `repository`는 대상 작업 트리의 절대 경로나 `workspace` 기준 상대 경로이며 생략하면 `workspace`를 사용한다.
 3. `worklog_path`의 `path`에 에이전트가 직접 수정한 내용만 기록한 뒤 `worklog_check`로 기록의 유효성과 미커밋 소스의 누락을 함께 검사한다. 타인의 변경을 구분하고 기록 누락이나 검사 실패·생략 사유를 보고한다.
 ### 규칙과 평가 (`rules/`, `evals/`)
 1. 민감정보 분류는 `rules/redaction.json`, 평가 실패 분류와 허용하는 승격 대상은 `scripts/evaluate-harness.mjs`의 `TAXONOMY`에서 관리한다. [사례 저장 규칙](evals/README.md#사례-저장-규칙)에 따라 `evals/<대상>/<id>.md`에 한 사례씩 작성하고 `mode`로 채점과 수동 검토를 구분한다.
@@ -79,7 +79,7 @@
 ### 경로 조회와 작성
 1. `node scripts/worklog.mjs path REPOSITORY --workspace WORKSPACE`는 파일을 만들지 않고 작성할 경로를 반환한다. `detached HEAD`에서 기존 기록을 찾을 때는 `path`와 `validate`에서 저장소 경로 뒤에 브랜치 이름을 지정한다.
 2. 저장소별 폴더가 Git 원본의 같은 기록 폴더를 직접 가리키는 심볼릭 링크이면 `path`는 원본의 실경로를 반환한다. 원본에서도 Git 제외 여부를 확인하고 원본 쪽 `data/worklogs/`를 기준으로 문서 링크를 검증한다.
-3. 첫 제목은 `# Worklog: <원래 브랜치명>`으로 작성한다. `## YYYY-MM-DD <작업명>`과 요약 한두 문장을 추가하고 실행 순서가 중요할 때만 `### 사용 흐름`을 덧붙인다.
+3. 첫 제목은 `# Worklog: <원래 브랜치명>`으로 작성하고 `## YYYY-MM-DD <작업명>`과 요약 한두 문장을 추가한다. 해당 변경에 관해 질답으로 확정한 내용은 [개발 방향](docs/decisions/2608-check-development-decisions.md#decision)에 따라 `### 개발 방향`에 요약하고 실행 순서가 중요할 때만 `### 사용 흐름`을 덧붙인다.
 4. [작업 기록 예시](#작업-기록-예시)처럼 `### 변경 사항`에 저장소 기준 상대 경로를 백틱으로 감싸고 무엇을 바꿨는지 적는다. 제품 코드, 테스트, 에이전트 지침과 개발 도구의 변경을 함께 기록한다.
 5. `### 검증 결과`에는 명령과 관측 결과, 생략 사유와 남은 위험을 적는다. 기록에 고객 식별자, 내부 주소, 이메일, IP와 인증 정보를 넣지 않는다.
 ### 기록 검사

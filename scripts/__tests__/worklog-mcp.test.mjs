@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { gitEnvironment } from "../lib/repositories.mjs";
+import { WORKLOG_DIRECTION_GUIDANCE } from "../worklog.mjs";
 
 const plugin = resolve(import.meta.dirname, "../..");
 const init = { method: "initialize", params: {
@@ -55,6 +56,7 @@ test("초기 지침과 도구 목록은 경로 조회와 통합 검사만 제공
   assert.equal(start.result.protocolVersion, init.params.protocolVersion);
   assert.deepEqual(start.result.capabilities, { tools: {} });
   assert.ok(start.result.instructions.length <= 250);
+  assert.match(start.result.instructions, /구현 전.*worklog_path.*반례.*물으세요/u);
   assert.match(start.result.instructions, /소스.*worklog_path.*worklog_check/u);
   assert.doesNotMatch(start.result.instructions, /worklog_validate/u);
   assert.deepEqual(list.result.tools.map((t) => t.name), ["worklog_path", "worklog_check"]);
@@ -89,6 +91,9 @@ test("상위 작업공간의 경로와 양식을 제공하고 에이전트가 �
   assert.equal(target.header, "# Worklog: feature/log");
   assert.match(target.entryTemplate, /^## YYYY-MM-DD /u);
   assert.match(target.entryTemplate, /### 변경 사항.*`.+`.*### 검증 결과/su);
+  assert.doesNotMatch(target.entryTemplate, /### 개발 방향/u);
+  assert.ok(target.guidance.includes(WORKLOG_DIRECTION_GUIDANCE));
+  assert.match(target.guidance, /### 개발 방향.*질문.*사용자.*범위/u);
   assert.match(target.guidance, /링크.*표시명만으로.*구별/u);
   assert.match(target.guidance, /다른 기록.*원문.*수식어.*평문/u);
   assert.equal(cli("check").status, "SKIPPED");
@@ -110,6 +115,25 @@ test("상위 작업공간의 경로와 양식을 제공하고 에이전트가 �
   writeFileSync(join(root, "pending.js"), "");
   assert.match(tool("worklog_check", args, true), /pending\.js/u);
   assert.equal(existsSync(join(dirname(dirname(dirname(target.path))), "metric")), false);
+});
+
+test("개발 방향에 언급한 경로는 실제 변경 사항을 대신하지 않는다", (t) => {
+  const { workspace, repository, root } = fixture(t);
+  const args = { workspace, repository };
+  const { header, path } = tool("worklog_path", args);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(join(root, "price.js"), "export const price = 10;\n");
+  const decision = [
+    header, "## 2026-12-30 가격 계산", "가격 계산을 분리했다.",
+    "### 개발 방향", "- `price.js`에서 기본 가격을 공유할지 물었다. 사용자는 이번 할인 계산만 분리하기로 했다.",
+  ].join("\n\n");
+  writeFileSync(path, decision);
+  assert.match(tool("worklog_check", args, true), /변경 사항 절/u);
+  const entry = decision + "\n\n### 변경 사항\n\n- `other.js` 수정\n\n### 검증 결과\n\n- 계산 확인\n";
+  writeFileSync(path, entry);
+  assert.match(tool("worklog_check", args, true), /price\.js/u);
+  writeFileSync(path, entry.replace("other.js", "price.js"));
+  assert.deepEqual(tool("worklog_check", args).changedFiles, ["price.js"]);
 });
 
 test("형제 저장소의 기록과 지표는 상위에 해당 원본의 실제 기록 폴더가 있을 때만 함께 전환한다", (t) => {

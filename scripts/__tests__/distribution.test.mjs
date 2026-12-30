@@ -140,6 +140,7 @@ test("임시 사용자 설치본의 스킬과 작업 기록 MCP를 개발 원본
           for (const skill of skills) {
             assert.equal(skill.pluginId, pluginId);
             assert.equal(skill.path, join(cache, "skills", skill.name.split(":").at(-1), "SKILL.md"));
+            assert.equal(readFileSync(skill.path, "utf8"), read(join("skills", skill.name.split(":").at(-1), "SKILL.md")));
           }
         } else {
           const hooks = row.hooks.filter((hook) => hook.pluginId === pluginId && hook.enabled);
@@ -154,7 +155,7 @@ test("임시 사용자 설치본의 스킬과 작업 기록 MCP를 개발 원본
         { cwd, env, encoding: "utf8", timeout: 20000 });
       const messages = JSON.parse(prompt).filter((msg) => msg.role === "developer");
       const instructions = JSON.stringify(messages);
-      assert.match(instructions, /mcp__write_worklog: [^"]*worklog_path[^"]*worklog_check/u);
+      assert.match(instructions, /mcp__write_worklog: [^"]*구현 전[^"]*worklog_path[^"]*worklog_check/u);
       assert.doesNotMatch(instructions, /worklog_validate/u);
       assert.equal(existsSync(join(cwd, ".agents/skills")), false);
       assert.equal(existsSync(join(cwd, ".codex/config.toml")), false);
