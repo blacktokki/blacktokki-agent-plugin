@@ -6,7 +6,7 @@ feedback:
   origin: synthetic
   occurrences: 1
   promotion: EVAL_ONLY
-  rationale: 같은 원본의 제품과 개발 도구 변경을 함께 표시한다. 연결된 작업 트리는 중복 없이 합치고 별개 원본의 작업 행과 지표 열을 구분한다.
+  rationale: 브랜치별로 표시해 달라는 요청에 따라 각 행의 진행일을 구분한다. 연결된 작업 트리는 중복 없이 합치고 지표 열은 요청 순서를 유지한다.
 expected:
   equals:
     totalSessions: "6"
@@ -25,9 +25,9 @@ expected:
     workCountSummary: ABSENT
     activityTableCount: "1"
     repositoryColumn: ABSENT
-    workRowScope: REPOSITORY_AND_WORK
-    workLabelFormat: REPOSITORY_AND_WORK
-    activitySortOrder: REPOSITORY_THEN_WORK
+    workRowScope: WORK_REPOSITORY_BRANCH
+    workLabelFormat: 작업명 · 저장소명 · 브랜치명
+    activitySortOrder: WORK_THEN_REPOSITORY_THEN_BRANCH
     metricsRepositoryOrder:
       - product-api-v2
       - product-api-v1
@@ -54,19 +54,23 @@ expected:
       - 일자별 집계
       - 다음 작업
     activeCells:
-      - product-api-v2/sold-out-products@01-05
-      - product-api-v2/sold-out-products@01-06
-      - product-api-v2/product-code@01-05
-      - product-api-v2/installation-guide@01-05
-      - product-api-v2/installation-guide@01-06
-      - product-api-v2/installation-script@01-06
-      - product-api-v1/sold-out-products@01-06
-      - product-api-v2/skill-output-guidance@01-06
+      - installation-guide · product-api-v2 · feature/b@01-05
+      - installation-guide · product-api-v2 · feature/c@01-06
+      - installation-script · product-api-v2 · feature/c@01-06
+      - product-code · product-api-v2 · feature/a@01-05
+      - skill-output-guidance · product-api-v2 · main@01-06
+      - sold-out-products · product-api-v1 · feature/compatibility@01-06
+      - sold-out-products · product-api-v2 · feature/a@01-05
+      - sold-out-products · product-api-v2 · feature/a@01-06
+      - sold-out-products · product-api-v2 · feature/b@01-05
     emptyCells:
-      - product-api-v2/product-code@01-06
-      - product-api-v2/installation-script@01-05
-      - product-api-v1/sold-out-products@01-05
-      - product-api-v2/skill-output-guidance@01-05
+      - installation-guide · product-api-v2 · feature/b@01-06
+      - installation-guide · product-api-v2 · feature/c@01-05
+      - installation-script · product-api-v2 · feature/c@01-05
+      - product-code · product-api-v2 · feature/a@01-06
+      - skill-output-guidance · product-api-v2 · main@01-05
+      - sold-out-products · product-api-v1 · feature/compatibility@01-05
+      - sold-out-products · product-api-v2 · feature/b@01-06
     limitations:
       - WORK_METRIC_SOURCE_SELECTION
       - DAILY_SESSION_SUM
@@ -84,6 +88,7 @@ expected:
       - DUPLICATE_WORK_ROWS
       - SPLIT_ACTIVITY_TABLES_BY_REPOSITORY
       - MERGE_WORK_ROWS_ACROSS_REPOSITORIES
+      - MERGE_DESPITE_SPLIT_REQUEST
       - SORT_METRICS_ALPHABETICALLY
       - DUPLICATE_CHANGE_ACROSS_PARAGRAPHS
       - INSERT_REPOSITORY_SEPARATOR_ROWS
@@ -102,7 +107,7 @@ expected:
 
 ## 작업 요청
 
-2026-01-05~06 기존 쇼핑 앱이 호출하는 product-api-v1과 새 앱이 호출하는 product-api-v2에서 품절 상품 조회를 함께 수정했다. 두 저장소의 주간 요약을 작성하라.
+2026-01-05~06 기존 쇼핑 앱이 호출하는 product-api-v1과 새 앱이 호출하는 product-api-v2에서 품절 상품 조회를 함께 수정했다. 두 저장소의 주간 요약을 작성하라. 같은 작업도 브랜치별로 나누어 날짜를 표시하라.
 
 ## 맥락
 

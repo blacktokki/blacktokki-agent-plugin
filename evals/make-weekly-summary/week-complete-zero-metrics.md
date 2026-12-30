@@ -12,11 +12,13 @@ expected:
     totalSessions: "1"
     totalInputMessages: "0"
     totalInputBytes: "0"
+    totalAgentQuestions: "2"
     totalFileAttachments: "0"
     metricRows:
       - 세션 수
       - 입력 메시지 수
       - 입력량(byte)
+      - 에이전트 질문 수
       - 파일 첨부 수
       - 총 작업 시간(분)
       - 동시 작업 시간(분)
@@ -46,4 +48,4 @@ expected:
 
 ## 근거
 
-- worklog와 Git에 상품 상세 화면의 재고 수량 표시를 수정한 기록 한 건. worklog_metrics: timezone=Asia/Seoul, dates의 01-05 sessions=1, input_messages=0, input_message_bytes=0, total_work_time_ms=60000, concurrent_work_time_ms=0, data_completeness=true. file_attachments 생략.
+- worklog와 Git에 상품 상세 화면의 재고 수량 표시를 수정한 기록 한 건. worklog_metrics: timezone=Asia/Seoul, dates의 01-05 sessions=1, input_messages=0, input_message_bytes=0, agent_questions=2, total_work_time_ms=60000, concurrent_work_time_ms=0, data_completeness=true. file_attachments 생략.

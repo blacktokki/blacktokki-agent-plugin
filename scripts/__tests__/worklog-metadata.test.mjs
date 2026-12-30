@@ -35,6 +35,17 @@ async function fixture(t, repositoryName = "product-api-v2") {
 
 function row(type, timestamp, payload) { return { type, timestamp, payload }; }
 
+function ask(stamp, id, count = 1, name = "request_user_input_async") {
+  const questions = Array.from({ length: count }, (_, i) => ({ title: "선택 " + i }));
+  return row("response_item", stamp, { type: "function_call", call_id: id, name, arguments: JSON.stringify({ questions }) });
+}
+
+function replyTo(id, index = 0) {
+  const questionItemId = JSON.stringify(["request_user_input_async", id, index]);
+  return "<send_user_message_question_reply>" + JSON.stringify([{ questionItemId, question: "선택", answer: "답" }]) +
+    "</send_user_message_question_reply>";
+}
+
 test("특수문자 파일명의 worklog 변경은 H1에서 작업 브랜치를 식별한다", async (t) => {
   const f = await fixture(t);
   const selected = "feature/한글,50%#값+(검증)";
@@ -82,7 +93,7 @@ test("비 Git 작업공간의 같은 브랜치는 저장소별 YAML과 중복 �
   const path = join(other, "feature__example.md");
   await writeFile(path, body);
   const rows = turn("shared", "2026-01-01T00:00:00Z", "2026-01-01T00:00:10Z", "공통", [{ type: "input_file", data: "secret" }]);
-  rows.splice(2, 0, ...repositoryEvidence(f, ["product-api-v2", "product-api-v1"]));
+  rows.splice(2, 0, ...repositoryEvidence(f, ["product-api-v2", "product-api-v1"]), ask("2026-01-01T00:00:03Z", "shared-ask", 2));
   await session(f, "shared-id", rows, "vscode", null, f.root);
   await session(f, "own-id", turn("own", "2026-01-01T00:00:05Z", "2026-01-01T00:00:15Z", "개별"));
   const cli = fileURLToPath(new URL("../worklog.mjs", import.meta.url));
@@ -107,7 +118,7 @@ test("비 Git 작업공간의 같은 브랜치는 저장소별 YAML과 중복 �
   const metrics = JSON.parse(before).worklog_metrics;
   assert.deepEqual(metrics.repositories[date], ["product-api-v1", "product-api-v2"]);
   assert.deepEqual(metrics.dates[date], {
-    sessions: 2, input_messages: 2, input_message_bytes: 12, file_attachments: 1,
+    sessions: 2, input_messages: 2, input_message_bytes: 12, agent_questions: 2, file_attachments: 1,
     total_work_time_ms: 15000, concurrent_work_time_ms: 5000, data_completeness: true,
   });
   assert.equal(metrics.workspace_totals, undefined);
@@ -127,7 +138,7 @@ test("두 저장소에서 브랜치가 다르면 JSON을 분리하고 공통 입
   const rows = turn("shared", "2026-01-01T00:00:00Z", "2026-01-01T00:00:10Z", "공통");
   const proof = repositoryEvidence(f, ["product-api-v2", "product-api-v1"]);
   proof[1].payload.item.aggregatedOutput = "main";
-  rows.splice(2, 0, ...proof);
+  rows.splice(2, 0, ...proof, ask("2026-01-01T00:00:02Z", "both", 2));
   await session(f, "shared-id", rows, "vscode", null, f.root);
   await collectWorklogs(f.repository, f.sessions, f.root);
   const dir = f.metrics, date = "2026-01-01";
@@ -139,7 +150,9 @@ test("두 저장소에서 브랜치가 다르면 JSON을 분리하고 공통 입
   assert.equal(main.dates[date].input_messages, 1);
   assert.equal(first.dates[date].input_messages, 1);
   assert.deepEqual(first.workspace_totals[date], { task_count: 2, sessions: 1, input_messages: 1,
-    input_message_bytes: 6, total_work_time_ms: 10000, concurrent_work_time_ms: 0, data_completeness: true });
+    input_message_bytes: 6, agent_questions: 2, total_work_time_ms: 10000, concurrent_work_time_ms: 0, data_completeness: true });
+  assert.equal(main.dates[date].agent_questions, 2);
+  assert.equal(first.dates[date].agent_questions, 2);
   assert.equal(main.workspace_totals, undefined);
 });
 
@@ -354,14 +367,14 @@ test("한 작업이 두 원본에 걸쳐도 지정한 원본의 YAML과 브랜�
   const summary = await collectWorklogs(f.repository, f.sessions, f.root);
   assert.equal(summary.files, 1);
   const content = await readFile(f.path, "utf8");
-  assert.match(dateBlock(content, "2026-01-01"), /sessions: 1\n      input_messages: 1\n      input_message_bytes: 6\n      file_attachments: 1/u);
+  assert.match(dateBlock(content, "2026-01-01"), /sessions: 1\n      input_messages: 1\n      input_message_bytes: 6\n      agent_questions: 0\n      file_attachments: 1/u);
   assert.doesNotMatch(content, /text_attachments:|shared-session|turn_id|message_id/u);
   assert.equal(content.slice(content.indexOf("# Worklog:")), body);
   assert.deepEqual(await readdir(f.metrics), ["feature__example.json"]);
   const { worklog_metrics: metrics } = JSON.parse(await readFile(f.metric, "utf8"));
   assert.equal(metrics.timezone, "Asia/Seoul");
   assert.deepEqual(metrics.dates["2026-01-01"], {
-    sessions: 1, input_messages: 1, input_message_bytes: 6, file_attachments: 1,
+    sessions: 1, input_messages: 1, input_message_bytes: 6, agent_questions: 0, file_attachments: 1,
     total_work_time_ms: 10000, concurrent_work_time_ms: 0, data_completeness: true,
   });
   assert.equal(metrics.workspace_totals, undefined);
@@ -391,7 +404,7 @@ test("main은 main.json 한 개를 쓰고 새 브랜치와 겹친 날은 원본 
   const feature = JSON.parse(await readFile(f.metric, "utf8")).worklog_metrics;
   assert.equal(feature.dates["2026-01-01"].total_work_time_ms, 10000);
   assert.deepEqual(feature.workspace_totals, {
-    "2026-01-01": { task_count: 2, sessions: 2, input_messages: 2, input_message_bytes: 19, total_work_time_ms: 15000, concurrent_work_time_ms: 5000, data_completeness: true },
+    "2026-01-01": { task_count: 2, sessions: 2, input_messages: 2, input_message_bytes: 19, agent_questions: 0, total_work_time_ms: 15000, concurrent_work_time_ms: 5000, data_completeness: true },
   });
 });
 
@@ -408,6 +421,43 @@ test("세션 자료가 없어도 확정한 날짜를 YAML과 브랜치 JSON 사�
   await writeFile(f.path, body);
   assert.equal((await collect(f)).content, content);
   assert.deepEqual(await readFile(json), before);
+});
+
+test("과거 확정일의 YAML, 브랜치와 작업공간 합계는 기존 값을 유지하고 질문 수만 소급한다", async (t) => {
+  const f = await integrationFixture(t);
+  const date = "2026-01-01", stamp = date + "T00:00:00Z";
+  const run = () => collectWorklogs(f.repository, f.sessions, f.root);
+  const paths = [f.path, join(f.logs, "main.md"), f.metric, join(f.metrics, "main.json")];
+  const read = () => Promise.all(paths.map(path => readFile(path, "utf8")));
+  await writeFile(paths[1], body.replace(branch, "main"));
+  for (const name of [branch, "main"]) {
+    const rows = turn(name, stamp, date + "T00:00:03Z", "작업");
+    rows.splice(2, 0, ask(stamp, name, name === branch ? 2 : 1));
+    await session(f, name.replace("/", "-"), rows, "vscode", name);
+  }
+  await run();
+  const originals = await read();
+  for (const [i, text] of originals.entries()) {
+    // 확정일을 원천과 다르게 만들어 전부 다시 계산하면 실패하도록 한다.
+    await writeFile(paths[i], text.replace(/^ +"?agent_questions"?: \d+,?\n/gmu, "")
+      .replace(/(input_message_bytes"?: )\d+/gu, (_, key) => key + "90"));
+  }
+  await run();
+  const updated = await read();
+  assert.match(updated[0], /input_message_bytes: 90\s+agent_questions: 2/u);
+  assert.match(updated[1], /input_message_bytes: 90\s+agent_questions: 1/u);
+  const metrics = JSON.parse(updated[2]).worklog_metrics;
+  for (const row of [metrics.dates[date], metrics.workspace_totals[date]]) {
+    const keys = Object.keys(row);
+    assert.equal(keys[keys.indexOf("input_message_bytes") + 1], "agent_questions");
+  }
+  assert.equal(metrics.dates[date].agent_questions, 2);
+  assert.equal(metrics.workspace_totals[date].agent_questions, 3);
+  assert.equal(metrics.workspace_totals[date].input_message_bytes, 90);
+  assert.equal(JSON.parse(updated[3]).worklog_metrics.dates[date].agent_questions, 1);
+  await rm(join(f.sessions, "sessions"), { recursive: true });
+  await run();
+  assert.deepEqual(await read(), updated);
 });
 
 test("다른 원본에서 같은 브랜치 이름을 사용해도 해당 세션을 합산하지 않는다", async (t) => {
@@ -432,7 +482,7 @@ test("업무 세 개의 90분을 전체 50분·동시 30분으로 계산하고 �
   const path = f.metric;
   const daily = JSON.parse(await readFile(path, "utf8")).worklog_metrics.workspace_totals;
   assert.deepEqual(daily["2026-01-01"], {
-    task_count: 3, sessions: 3, input_messages: 3, input_message_bytes: 18, total_work_time_ms: 3000000, concurrent_work_time_ms: 1800000, data_completeness: true,
+    task_count: 3, sessions: 3, input_messages: 3, input_message_bytes: 18, agent_questions: 0, total_work_time_ms: 3000000, concurrent_work_time_ms: 1800000, data_completeness: true,
   });
   assert.doesNotMatch(JSON.stringify(daily), /example|third|session_id|활동|turn_id/u);
   assert.match(await readFile(f.path, "utf8"), /total_work_time_ms: 1800000\s+concurrent_work_time_ms: 0/u);
@@ -703,6 +753,12 @@ test("미완성 일별 시간 재검증 중 원천이 손상되면 기존 값을
   await writeFile(join(f.sessions, "sessions", "broken.jsonl"), Buffer.from([0xff]));
   await assert.rejects(collectWorklogs(f.repository, f.sessions, f.root), /세션 읽기 실패/u);
   assert.deepEqual(await readFile(f.metric), before);
+  await rm(join(f.sessions, "sessions", "broken.jsonl"));
+  await collectWorklogs(f.repository, f.sessions, f.root);
+  const totals = JSON.parse(await readFile(f.metric, "utf8")).worklog_metrics.workspace_totals;
+  assert.deepEqual(totals["2026-01-01"], {
+    ...values, sessions: null, input_messages: null, input_message_bytes: null, agent_questions: null,
+  });
 });
 
 test("브랜치 JSON 손상·링크는 모든 MD와 외부 파일을 보존하며 거부한다", async (t) => {
@@ -949,12 +1005,13 @@ test("자료가 없는 값은 null이며 기존 frontmatter와 본문을 보존�
   assert.equal(first.content.slice(first.content.indexOf(`# Worklog:`)), body);
 });
 
-function storedDateMetrics(date, completeness, count = 1) {
+function storedDateMetrics(date, completeness, count = 1, questions) {
   return [
     `    "${date}":`,
     `      sessions: ${count}`,
     `      input_messages: ${count}`,
     `      input_message_bytes: ${count === null ? null : count * 3}`,
+    ...(questions === undefined ? [] : [`      agent_questions: ${questions}`]),
     ...(count === null ? [] : ["      text_attachments: 2", "      file_attachments: 1"]),
     `      total_work_time_ms: ${count === null ? null : count * 1000}`,
     `      concurrent_work_time_ms: ${count === null ? null : 0}`,
@@ -1002,10 +1059,12 @@ custom: kept
 
 ${body}`;
   await writeFile(f.path, before);
+  await session(f, "partial", turn("partial", "2026-01-01T00:00:00Z", "2026-01-01T00:00:02Z", "일부"));
   await session(f, "today", turn("today", "2026-01-02T00:00:00Z", "2026-01-02T00:00:02Z", "새 요청"));
   const summary = await collectMetadata(f.repository, f.sessions, f.worklogs);
   const content = await readFile(f.path, "utf8");
-  assert.ok(content.includes(past));
+  assert.ok(content.includes(storedDateMetrics("2026-01-01", false, 47, null)));
+  assert.match(dateBlock(content, "2026-01-02"), /agent_questions: 0/u);
   assert.doesNotMatch(dateBlock(content, "2026-01-02"), /text_attachments:/u);
   assert.match(dateBlock(content, "2026-01-02"), /sessions: 1\n      input_messages: 1\n      input_message_bytes: 10/u);
   assert.match(dateBlock(content, "2026-01-02"), /total_work_time_ms: 2000\n      concurrent_work_time_ms: 0\n      data_completeness: true/u);
@@ -1035,7 +1094,7 @@ ${body}`);
   await session(f, "cross-day", rows, "vscode", "main");
   await collectMetadata(f.repository, f.sessions, f.worklogs);
   const content = await readFile(f.path, "utf8");
-  assert.ok(content.includes(past));
+  assert.ok(content.includes(storedDateMetrics("2026-01-01", true, 47, null)));
   assert.match(dateBlock(content, "2026-01-02"), /sessions: 1\n      input_messages: 1\n      input_message_bytes: 6/u);
   assert.match(dateBlock(content, "2026-01-02"), /total_work_time_ms: 1000\n      concurrent_work_time_ms: 0\n      data_completeness: true/u);
 });
@@ -1120,6 +1179,46 @@ test("질문 응답 메시지의 byte에는 질문 본문과 식별자를 넣지
   await session(f, "answer-session", turn("answer", "2026-01-01T00:00:00Z", "2026-01-01T00:00:05Z", reply));
   const { content } = await collect(f);
   assert.match(dateBlock(content, "2026-01-01"), /input_messages: 1\n      input_message_bytes: 3/u);
+  assert.match(dateBlock(content, "2026-01-01"), /agent_questions: 1/u);
+  assert.match(dateBlock(content, "2026-01-02"), /agent_questions: null/u);
+});
+
+test("SQLite의 답변으로 문항을 복원하고 JSONL에 남은 같은 질문과 중복하지 않는다", sqliteTestOptions, async (t) => {
+  const f = await fixture(t);
+  database(join(f.sessions, "state_1.sqlite"), (db) => {
+    db.exec("create table threads(id,cwd,source,git_branch)");
+    db.prepare("insert into threads values(?,?,?,?)").run("both", f.repository, "vscode", branch);
+  });
+  database(join(f.sessions, "thread_history_1.sqlite"), (db) => {
+    db.exec("create table thread_turns(thread_id,turn_id,rollout_ordinal,status,started_at,completed_at)");
+    db.prepare("insert into thread_turns values(?,?,?,?,?,?)").run("both", "reply", 1, "completed", 1767225600000, 1767225605000);
+    db.exec("create table thread_items(thread_id,turn_id,rollout_ordinal,item_json,created_at_ms)");
+    for (const [i, id] of ["db-only", "duplicate"].entries()) {
+      const value = { type: "userMessage", id, content: [{ type: "text", text: replyTo(id) }] };
+      db.prepare("insert into thread_items values(?,?,?,?,?)").run("both", "reply", i, JSON.stringify(value), 1767225602000);
+    }
+  });
+  const rows = turn("reply", "2026-01-01T00:00:00Z", "2026-01-01T00:00:05Z", replyTo("duplicate"));
+  rows.splice(2, 0, ask("2026-01-01T00:00:01Z", "duplicate", 2));
+  await session(f, "both", rows);
+  const { content } = await collect(f);
+  assert.match(dateBlock(content, "2026-01-01"), /input_messages: 2\n      input_message_bytes: 6\n      agent_questions: 3/u);
+  assert.doesNotMatch(content, /questionItemId|duplicate|db-only|선택 0/u);
+});
+
+test("질문 도구 문항은 미응답도 호출일에 한 번 세고 일반 문장과 응답은 중복 집계하지 않는다", async (t) => {
+  const f = await fixture(t);
+  const before = "2026-01-01T14:59:59Z", after = "2026-01-01T15:00:01Z";
+  const call = ask(before, "two-choices", 2, "functions.request_user_input_async");
+  const rows = turn("ask", before, after, "시작?");
+  rows.splice(2, 0, call, call, row("response_item", before, { type: "message", role: "assistant", content: [{ text: "질문?" }] }));
+  const next = turn("reply", after, "2026-01-01T15:00:05Z", replyTo("two-choices"));
+  next.splice(2, 0, ask(after, "sync", 1, "request_user_input"));
+  await session(f, "both", [...rows, ...next]);
+  const { content } = await collect(f);
+  assert.match(dateBlock(content, "2026-01-01"), /agent_questions: 2/u);
+  assert.match(dateBlock(content, "2026-01-02"), /input_messages: 1\n      input_message_bytes: 3\n      agent_questions: 1/u);
+  assert.doesNotMatch(content, /two-choices|질문\?|선택 0/u);
 });
 
 test("local_image 첨부를 세되 이미지 크기는 입력 byte와 자료 완전성에 영향을 주지 않는다", async (t) => {
@@ -1129,7 +1228,7 @@ test("local_image 첨부를 세되 이미지 크기는 입력 byte와 자료 완
   ]));
   const { content } = await collect(f);
   const block = dateBlock(content, "2026-01-01");
-  assert.match(block, /input_message_bytes: 6\n      file_attachments: 1/u);
+  assert.match(block, /input_message_bytes: 6\n      agent_questions: 0\n      file_attachments: 1/u);
   assert.doesNotMatch(block, /text_attachments:/u);
   assert.match(block, /^      data_completeness: true$/mu);
 });

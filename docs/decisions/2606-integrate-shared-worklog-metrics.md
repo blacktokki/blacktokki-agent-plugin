@@ -11,7 +11,7 @@ date: 2026-12-07
 
 ## Decision
 
-같은 작업공간의 저장소별 Markdown에는 [개별 수치](2605-preserve-daily-worklog-metrics.md#decision)를 기록한다. 지표 갱신 시 저장소가 하나여도 `data/metric/<브랜치>.json`을 작성한다. 같은 날짜의 같은 브랜치에서 세션·입력·실행 구간을 메모리에서 대조해 중복을 한 번만 반영한다. 같은 브랜치라도 별개의 입력과 작업 시간은 유지한다.
+같은 작업공간의 저장소별 Markdown에는 [개별 수치](2605-preserve-daily-worklog-metrics.md#decision)를 기록한다. 지표 갱신 시 저장소가 하나여도 `data/metric/<브랜치>.json`을 작성한다. 같은 날짜의 같은 브랜치에서 세션·입력·질문 문항·실행 구간을 메모리에서 대조해 중복을 한 번만 반영한다. 같은 브랜치라도 별개의 입력과 작업 시간은 유지한다.
 
 주간 요약에서 저장소별 열은 Markdown의 YAML을 사용한다. 날짜별 전체와 기간 합계는 요청 범위에 맞는 통합값을 우선한다. 여러 브랜치에 걸친 수치는 [날짜별 전체 집계](2607-measure-concurrent-sessions.md#decision)를 사용한다.
 

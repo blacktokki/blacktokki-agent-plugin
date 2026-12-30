@@ -100,6 +100,7 @@ function previous_metrics(content, today) {
     const fields = [...match[2].matchAll(/^      ([a-z_]+): (null|true|false|0|[1-9][0-9]*)[ \t]*\r?$/gmu)];
     const values = new Map(fields.map((field) => [field[1], JSON.parse(field[2])]));
     const numbers = ["sessions", "input_messages", "input_message_bytes", "total_work_time_ms", "concurrent_work_time_ms"];
+    if (values.has("agent_questions")) numbers.push("agent_questions");
     if (fields.length !== lines.length - 1 || values.size !== fields.length
         || !numbers.every((name) => values.get(name) === null || Number.isSafeInteger(values.get(name)) && values.get(name) >= 0)
         || ![true, false, null].includes(values.get("data_completeness"))) continue;
@@ -140,12 +141,50 @@ export function improves(previous, next) {
   if (!previous) return true;
   if (previous.data_completeness === true || next.data_completeness === null) return false;
   let better = next.data_completeness === true;
-  for (const name of ["sessions", "input_messages", "input_message_bytes", "file_attachments", "total_work_time_ms", "concurrent_work_time_ms"]) {
+  for (const name of ["sessions", "input_messages", "input_message_bytes", "file_attachments", "agent_questions", "total_work_time_ms", "concurrent_work_time_ms"]) {
     const before = previous[name], after = next[name] ?? (name === "file_attachments" ? 0 : null);
     if (Number.isSafeInteger(before) && (after === null || after < before)) return false;
     if (after !== null && (before === null || after > (before ?? 0))) better = true;
   }
   return better;
+}
+
+/**
+ * @param {object|undefined} saved 같은 범위에서 저장한 과거 지표
+ * @param {object} observed 새로 관측하거나 다른 파일에서 복구한 지표
+ * @param {boolean} [failed] 원천 자료 읽기 오류 여부
+ * @returns {object} 갱신 가능한 지표 또는 기존 수치를 유지하고 누락된 질문 수만 보완한 지표
+ */
+export function selectMetrics(saved, observed, failed = false) {
+  if (!saved) return observed;
+  if (failed) return saved;
+  if (improves(saved, observed)) return observed;
+  if (saved.agent_questions != null) return saved;
+  let count = observed.agent_questions ?? null;
+  // 과거보다 세션이나 입력이 줄어 질문이 사라졌을 가능성이 있으면 0으로 확정하지 않는다.
+  if (count === 0 && (observed.sessions < saved.sessions || observed.input_messages < saved.input_messages)) count = null;
+  return count === saved.agent_questions ? saved : { ...saved, agent_questions: count };
+}
+
+/**
+ * @param {object|undefined} saved 저장된 날짜별 지표
+ * @returns {boolean} 날짜가 미확정이거나 질문 수가 없어 원천 자료를 다시 읽어야 하는지 여부
+ */
+export function needsEvidence(saved) {
+  return saved?.data_completeness !== true || saved.agent_questions == null;
+}
+
+/**
+ * @param {object} values 검증한 날짜별 지표
+ * @returns {object} 입력량 바로 뒤로 질문 수만 옮긴 지표. 순서가 같으면 원본을 반환한다.
+ */
+export function orderMetrics(values) {
+  const keys = Object.keys(values);
+  const index = keys.indexOf("agent_questions");
+  if (index < 0 || index === keys.indexOf("input_message_bytes") + 1) return values;
+  keys.splice(index, 1);
+  keys.splice(keys.indexOf("input_message_bytes") + 1, 0, "agent_questions");
+  return Object.fromEntries(keys.map((key) => [key, values[key]]));
 }
 
 // Windows에서는 같은 실제 폴더의 갱신자끼리 이름 있는 파이프 하나를 선점한다.
@@ -255,7 +294,7 @@ export async function collectBranches(scope, sourceRoot, updates) {
   const { repository, worklogs, documents } = scope;
   const source_root = resolve(sourceRoot ?? join(homedir(), ".codex"));
   const allDates = [...new Set([...documents.values()].flatMap((document) => document.dates))].sort();
-  const hasUpdates = scope.readEvidence || [...documents.values()].some((document) => document.dates.some((date) => document.previous.get(date)?.values.data_completeness !== true));
+  const hasUpdates = scope.readEvidence || [...documents.values()].some((document) => document.dates.some((date) => needsEvidence(document.previous.get(date)?.values)));
   const lower = bounds(allDates[0])[0], upper = bounds(allDates.at(-1))[1];
   const sessions = new Map(), diagnostics = { invalid_items: 0, database_errors: 0, jsonl_errors: 0 };
   const worklogNames = new Map([...documents].map(([branch, document]) => [document.path.split(/[\\/]/u).at(-1), branch]));
@@ -267,11 +306,12 @@ export async function collectBranches(scope, sourceRoot, updates) {
   const unknownDates = new Set(), unknownCells = new Set(), seenTurns = new Set(), seenMessages = new Set();
   function cellFor(branch, date) {
     const id = key(branch, date);
-    if (!cells.has(id)) cells.set(id, { sessions: new Set(), messages: new Map(), bySession: new Map(), time_observed: false, partial: false });
+    if (!cells.has(id)) cells.set(id, { sessions: new Set(), messages: new Map(), questions: new Set(), bySession: new Map(), time_observed: false, partial: false });
     return cells.get(id);
   }
   for (const [sid, session] of sessions) {
     if (!session.scoped) continue;
+    for (const [id, { turn, stamp }] of session.questions) turn.questions.set(JSON.stringify([sid, id]), stamp);
     const turns = [...session.turns.values()].sort((a, b) => (a.start || 0) - (b.start || 0));
     const observations = new Set(turns.flatMap((turn) => [...turn.observations.map(([, branch]) => branch), ...turn.targets]));
     let active = session.origin_related;
@@ -301,6 +341,7 @@ export async function collectBranches(scope, sourceRoot, updates) {
       if (branches.length) current = selected;
       const messages = ["database", "item", "response", "legacy"].map((kind) => turn.messages.get(kind) ?? []).find((items) => items.length) ?? [];
       const affected = new Set(messages.map(([, stamp]) => day(stamp || start)));
+      for (const stamp of turn.questions.values()) affected.add(day(stamp ?? start));
       affected.add(day(start));
       if (end !== null && end > start) {
         for (let cursor = Math.max(start, lower); cursor < Math.min(end, upper); cursor = Math.min(end, bounds(day(cursor))[1])) affected.add(day(cursor));
@@ -326,6 +367,9 @@ export async function collectBranches(scope, sourceRoot, updates) {
         if (!documents.get(selected).dates.includes(date)) continue;
         const cell = cellFor(selected, date), [a, b] = bounds(date);
         cell.sessions.add(sid);
+        for (const [id, stamp] of turn.questions) {
+          if (day(stamp ?? start) === date) cell.questions.add(id);
+        }
         cell.partial ||= turn.end === null || end < start || turn.uncertain || messages.some(([, , metrics]) => !metrics.known);
         cell.time_observed ||= end !== null && end >= start;
         if (!cell.bySession.has(sid)) cell.bySession.set(sid, []);
@@ -357,17 +401,17 @@ export async function collectBranches(scope, sourceRoot, updates) {
         sessions: available ? cell.sessions.size : null,
         input_messages: available ? messages.length : null,
         input_message_bytes: available && messages.every((message) => message.bytes !== null) ? messages.reduce((sum, message) => sum + message.bytes, 0) : null,
+        agent_questions: available ? cell.questions.size : null,
       };
       const files = messages.reduce((sum, message) => sum + message.file_attachments, 0);
       if (files) values.file_attachments = files;
       const [total, concurrent] = cell.time_observed ? sessionTimes(cell.bySession) : [null, null];
       Object.assign(values, { total_work_time_ms: total, concurrent_work_time_ms: concurrent, data_completeness: completeness });
-      const keep = previous && (Object.values(diagnostics).some(Boolean) || !improves(previous.values, values));
-      const status = JSON.stringify(keep ? previous.values.data_completeness : completeness);
-      counts[status] = (counts[status] ?? 0) + 1;
       cell.observed = values;
-      cell.selected = keep ? previous.values : values;
-      if (keep && previous.lines) lines.push(...previous.lines);
+      cell.selected = orderMetrics(selectMetrics(previous?.values, values, Object.values(diagnostics).some(Boolean)));
+      const status = JSON.stringify(cell.selected.data_completeness);
+      counts[status] = (counts[status] ?? 0) + 1;
+      if (previous?.lines && previous.values === cell.selected) lines.push(...previous.lines);
       else lines.push(`    "${date}":`, ...Object.entries(cell.selected).map(([name, value]) => `      ${name}: ${JSON.stringify(value)}`));
     }
     if (document.dates.every((date) => {

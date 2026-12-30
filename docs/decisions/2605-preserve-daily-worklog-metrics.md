@@ -11,7 +11,11 @@ date: 2026-12-03
 
 ## Decision
 
-`metadata`를 명시적으로 실행할 때 [기록의 작업 날짜](2604-centralize-local-worklogs.md#decision)를 기준으로 `Asia/Seoul`의 일별 수치를 집계한다. 세션 수, 입력 메시지 수와 UTF-8 바이트, 파일 첨부 수, 총 작업 시간과 동시 작업 시간을 기록한다. 세션 원문, 첨부 본문과 식별자는 기록하지 않는다.
+`metadata`를 명시적으로 실행할 때 [기록의 작업 날짜](2604-centralize-local-worklogs.md#decision)를 기준으로 `Asia/Seoul`의 일별 수치를 집계한다. 세션 수, 입력 메시지 수와 UTF-8 바이트, 에이전트 질문 수, 파일 첨부 수, 총 작업 시간과 동시 작업 시간을 기록한다. 세션 원문, 첨부 본문과 식별자는 기록하지 않는다.
+
+`agent_questions`는 질문 도구의 문항을 호출일에 한 번씩 센다. 한 호출에 두 문항이면 응답 여부와 관계없이 2건이다. 호출이 사라졌으면 구조화된 답변에 남은 문항 식별자로 응답일에 한 번만 센다. 일반 채팅과 [개발 방향에 기록한 질답](2608-check-development-decisions.md#decision)은 세지 않는다.
+
+과거 확정일에도 질문 수가 빠졌으면 기존 값을 유지하면서 해당 수치만 보완한다. 세션을 관측했고 질문이 없으면 0이다. 근거가 없거나 이전보다 세션이나 입력이 줄어 0을 확정할 수 없으면 `null`로 둔다.
 
 `data_completeness`는 누락이 확인되지 않은 경우 `true`, 부분 자료는 `false`, 자료가 없으면 `null`이다. 이미 확정한 과거 날짜를 보존한다. 초기에는 불완전한 날짜도 고정했으며 이후 [관측이 개선될 때의 갱신 조건](2607-measure-concurrent-sessions.md#decision)을 추가했다.
 
@@ -34,6 +38,7 @@ worklog_metrics:
       sessions: 2
       input_messages: 5
       input_message_bytes: 320
+      agent_questions: 2
       file_attachments: 1
       total_work_time_ms: 60000
       concurrent_work_time_ms: 15000

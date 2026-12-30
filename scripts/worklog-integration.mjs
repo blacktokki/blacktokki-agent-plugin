@@ -9,7 +9,7 @@ import { metricFilename, metricFolder, outsideGitTree, unprotectedDataPaths } fr
 import { resolveRepositoryIdentity } from "./lib/repositories.mjs";
 import { bounds, day } from "./lib/worklog-lib.mjs";
 import { worklogDirectory, workspaceWorklogs } from "./worklog.mjs";
-import { collectBranches, improves, readDocuments, sessionTimes, withWorklogLock } from "./worklog-metadata.mjs";
+import { collectBranches, needsEvidence, orderMetrics, readDocuments, selectMetrics, sessionTimes, withWorklogLock } from "./worklog-metadata.mjs";
 
 function directory(path, optional = false) {
   try {
@@ -30,7 +30,7 @@ function validDailyTime(value) {
 
 function validBranchMetrics(values) {
   const required = ["sessions", "input_messages", "input_message_bytes", "total_work_time_ms", "concurrent_work_time_ms"];
-  const fields = [...required, "file_attachments", "text_attachments"];
+  const fields = [...required, "file_attachments", "text_attachments", "agent_questions"];
   if (!values || !required.every((key) => Object.hasOwn(values, key))) return false;
   const { total_work_time_ms: total, concurrent_work_time_ms: concurrent } = values;
   return [null, true, false].includes(values.data_completeness)
@@ -83,12 +83,12 @@ function addIntervals(target, source) {
 }
 
 function differs(saved, observed) {
-  return ["sessions", "input_messages", "input_message_bytes", "total_work_time_ms", "concurrent_work_time_ms", "file_attachments"].some((name) =>
+  return ["sessions", "input_messages", "input_message_bytes", "total_work_time_ms", "concurrent_work_time_ms", "file_attachments", "agent_questions"].some((name) =>
     Number.isSafeInteger(saved[name]) && saved[name] !== (observed[name] ?? (name === "file_attachments" ? 0 : null)));
 }
 
 function integrate(members, date) {
-  const sessions = new Set(), messages = new Map(), bySession = new Map();
+  const sessions = new Set(), messages = new Map(), questions = new Set(), bySession = new Map();
   let partial = false, observed = false;
   for (const { scope, branch } of members) {
     const cell = scope.cells.get(`${branch}\0${date}`);
@@ -96,6 +96,7 @@ function integrate(members, date) {
     partial ||= !cell.observed.data_completeness || differs(cell.selected, cell.observed);
     observed ||= cell.time_observed;
     for (const id of cell.sessions) sessions.add(id);
+    for (const id of cell.questions) questions.add(id);
     for (const [id, value] of cell.messages) {
       const previous = messages.get(id);
       if (previous && JSON.stringify(previous) !== JSON.stringify(value)) partial = true;
@@ -109,6 +110,7 @@ function integrate(members, date) {
     sessions: available ? sessions.size : null,
     input_messages: available ? values.length : null,
     input_message_bytes: available && values.every((value) => value.bytes !== null) ? values.reduce((sum, value) => sum + value.bytes, 0) : null,
+    agent_questions: available ? questions.size : null,
   };
   const files = values.reduce((sum, value) => sum + value.file_attachments, 0);
   if (files) result.file_attachments = files;
@@ -120,6 +122,9 @@ function integrate(members, date) {
 function stageMetric(updates, target) {
   const { dates, repositories, totals } = target;
   validateDates(dates, validBranchMetrics, "브랜치 지표");
+  for (const rows of [dates, totals]) {
+    for (const date of Object.keys(rows)) rows[date] = orderMetrics(rows[date]);
+  }
   const metrics = { timezone: "Asia/Seoul", dates, repositories };
   if (Object.keys(totals).length) metrics.workspace_totals = totals;
   const after = JSON.stringify({ worklog_metrics: metrics }, null, 2) + "\n";
@@ -240,8 +245,12 @@ function planDates(groups, today) {
       if (members.length === 1) {
         const { document } = members[0];
         // 여러 저장소를 합친 숫자를 한 저장소의 YAML에 복원하지 않는다.
-        if (saved && improves(document.previous.get(date)?.values, saved)) document.previous.set(date, { values: saved });
-      } else if (!saved?.data_completeness) {
+        const previous = document.previous.get(date)?.values;
+        if (saved) {
+          const values = selectMetrics(previous, saved);
+          if (values !== previous) document.previous.set(date, { values });
+        }
+      } else if (needsEvidence(saved)) {
         for (const { scope } of members) scope.readEvidence = true;
       }
       if (!days.has(date)) days.set(date, { owner: group, groups: [], members: [], same: true });
@@ -261,7 +270,7 @@ function planDates(groups, today) {
       // 이전 형식은 시간만 확정할 수 있다. 세션·입력은 원천이 없을 때 미확인으로 둔다.
       entry.owner.totals[date] = { ...legacy, sessions: null, input_messages: null, input_message_bytes: null, data_completeness: false };
     }
-    if (!entry.owner.totals[date]?.data_completeness) {
+    if (needsEvidence(entry.owner.totals[date])) {
       for (const { scope } of entry.members) scope.readEvidence = true;
     }
   }
@@ -269,10 +278,9 @@ function planDates(groups, today) {
 }
 
 function selectAggregate(members, date, saved) {
-  if (saved?.data_completeness) return saved;
+  if (!needsEvidence(saved)) return saved;
   const value = integrate(members, date);
-  if (saved && (members.some(({ scope }) => Object.values(scope.diagnostics).some(Boolean)) || !improves(saved, value))) return saved;
-  return value;
+  return selectMetrics(saved, value, members.some(({ scope }) => Object.values(scope.diagnostics).some(Boolean)));
 }
 
 /**
@@ -327,9 +335,9 @@ export async function collectLocked(central, scopes, sourceRoot, options = {}) {
       group.dates[date] = rows.length === 1 ? rows[0].scope.cells.get(group.branch + "\0" + date).selected
         : selectAggregate(rows, date, group.dates[date]);
     }
-    if (groups.length < 2 || owner.totals[date]?.data_completeness) continue;
+    if (groups.length < 2 || !needsEvidence(owner.totals[date])) continue;
     const value = selectAggregate(members, date, owner.totals[date]);
-    if (value.sessions !== null) owner.totals[date] = { task_count: groups.length, ...value };
+    if (value.sessions !== null || owner.totals[date]) owner.totals[date] = { task_count: groups.length, ...value };
   }
   for (const group of groups) stageMetric(updates, group);
   verifyPaths();

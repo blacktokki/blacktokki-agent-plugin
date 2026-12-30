@@ -1163,8 +1163,14 @@ export function primary(source) {
   return !(source !== null && typeof source === "object" && !Array.isArray(source) && Object.hasOwn(source, "subagent"));
 }
 
-/** Count body UTF-8 bytes and explicit file attachments, retaining no message content. */
-export function message_metrics(content, kinds = null) {
+/**
+ * @param {object[]} content 입력 메시지 항목
+ * @param {string[]|null} [kinds] 첨부와 본문을 구분하는 항목별 분류
+ * @param {((id: string) => void)|null} [onReply] 구조화된 답변의 문항 식별자만 받는 함수
+ * @returns {object|null} 본문 바이트, 첨부 수와 확인 여부. 입력에서 제외하는 메시지는 null
+ * @throws {TypeError} 메시지 항목이나 본문의 형식이 잘못된 경우
+ */
+export function message_metrics(content, kinds = null, onReply = null) {
   if (!Array.isArray(content)) return null;
   const texts = [];
   let attached_files = 0, known = true;
@@ -1186,15 +1192,37 @@ export function message_metrics(content, kinds = null) {
       const answers = JSON.parse(reply[1]);
       if (!Array.isArray(answers) || answers.some((item) => typeof item?.answer !== "string")) throw new TypeError("invalid question reply");
       text = answers.map((item) => item.answer).join("");
+      for (const { questionItemId } of answers) {
+        if (typeof questionItemId === "string" && questionItemId) onReply?.(questionItemId);
+      }
     } catch { known = false; }
   }
   if (CONTEXT.test(text.trim()) || (known && !texts.length && !attached_files)) return null;
   return { bytes: known ? Buffer.byteLength(text, "utf8") : null, file_attachments: attached_files, known };
 }
 
+// 호출이 남아 있으면 답변 시각보다 우선한다. SQLite에는 답변의 문항 ID만 남을 수 있다.
+function readInput(session, turn, stamp, content, kinds) {
+  return message_metrics(content, kinds, (id) => {
+    if (!session.questions.has(id)) session.questions.set(id, { turn, stamp });
+  });
+}
+
+function readQuestions(session, turn, stamp, name, callId, input) {
+  const tool = /(?:^|[._])(request_user_input(?:_async)?)$/u.exec(name)?.[1];
+  if (!tool || !callId || !input) return;
+  const { questions } = typeof input === "string" ? JSON.parse(input) : input;
+  if (!Array.isArray(questions)) return;
+  for (const [index, item] of questions.entries()) {
+    if (typeof (item?.title ?? item?.question) !== "string") continue;
+    const id = JSON.stringify([tool, callId, index]);
+    session.questions.set(id, { turn, stamp });
+  }
+}
+
 /** Create one turn's numeric metrics and repository evidence containers. */
 export function new_turn(tid) {
-  return { id: tid, start: null, end: null, lastActivity: null, messages: new Map(), observations: [], targets: new Set(), switched: false,
+  return { id: tid, start: null, end: null, lastActivity: null, messages: new Map(), questions: new Map(), observations: [], targets: new Set(), switched: false,
     worktrees: new Set(), foreign_worktree: false, pauses: [], uncertain: false, scoped: false };
 }
 
@@ -1206,7 +1234,7 @@ function observeActivity(turn, stamp) {
 /** Merge session identity, trusting initial branch metadata only inside the target Git repository. */
 export function session_record(sessions, sid, cwd, branch, repository) {
   const native = in_repository(cwd, repository), origin_related = related(cwd, repository);
-  if (!sessions.has(sid)) sessions.set(sid, { branch: native ? branch ?? null : null, turns: new Map(), scoped: native,
+  if (!sessions.has(sid)) sessions.set(sid, { branch: native ? branch ?? null : null, turns: new Map(), questions: new Map(), scoped: native,
     origin_native: native, origin_related });
   const session = sessions.get(sid);
   session.scoped ||= native;
@@ -1274,7 +1302,7 @@ export async function database(root, repository, lower, upper, sessions, diagnos
               observeActivity(turn, instant(item.created_at_ms));
             }
             if (value.type === "userMessage") {
-              const metrics = message_metrics(value.content);
+              const metrics = readInput(session, turn, instant(item.created_at_ms), value.content);
               if (metrics !== null) {
                 if (!turn.messages.has("database")) turn.messages.set("database", []);
                 turn.messages.get("database").push([value.id ?? null, instant(item.created_at_ms), metrics]);
@@ -1421,13 +1449,16 @@ export async function jsonl(root, repository, lower, upper, sessions, diagnostic
             || row.type === "event_msg" && (["agent_message", "agent_reasoning", "exec_command_end", "patch_apply_end"].includes(subtype)
               || subtype === "item_completed" && ["CommandExecution", "FileChange", "AgentMessage", "Reasoning", "McpToolCall", "WebSearch"].includes(payload.item?.type))
           )) observeActivity(turn, stamp);
+          if (row.type === "response_item" && ["function_call", "custom_tool_call"].includes(subtype)) {
+            readQuestions(session, turn, stamp, payload.name, payload.call_id, payload.arguments ?? payload.input);
+          }
           if (stamp !== null && !(lower <= stamp && stamp < upper)) return;
           let message = null;
           if (row.type === "response_item" && subtype === "message" && payload.role === "user") {
-            const metrics = message_metrics(payload.content, payload.internal_chat_message_metadata_passthrough?.content_item_kinds);
+            const metrics = readInput(session, turn, stamp, payload.content, payload.internal_chat_message_metadata_passthrough?.content_item_kinds);
             if (metrics !== null) message = ["response", payload.id ?? null, metrics];
           } else if (row.type === "event_msg" && subtype === "user_message") {
-            const metrics = message_metrics([{ type: "text", text: payload.message ?? "" }]);
+            const metrics = readInput(session, turn, stamp, [{ type: "text", text: payload.message ?? "" }]);
             if (metrics !== null) {
               metrics.file_attachments += (payload.images || []).length + (payload.local_images || []).length;
               message = ["legacy", payload.id ?? null, metrics];
@@ -1435,7 +1466,7 @@ export async function jsonl(root, repository, lower, upper, sessions, diagnostic
           } else if (row.type === "event_msg" && subtype === "item_completed") {
             const item = payload.item ?? {};
             if (item.type === "UserMessage") {
-              const metrics = message_metrics(item.content);
+              const metrics = readInput(session, turn, stamp, item.content);
               if (metrics !== null) message = ["item", item.id ?? null, metrics];
             } else if (item.type === "CommandExecution") {
               const cwd = command_cwd(item.cwd, meta.cwd);

@@ -10,6 +10,7 @@ feedback:
 expected:
   equals:
     metrics: UNAVAILABLE
+    branchLabel: 브랜치 미확인
     workCountSummary: ABSENT
   includes:
     limitations:
@@ -41,7 +42,7 @@ expected:
 
 ## 맥락
 
-기간과 작성자는 확인됐다. 중앙 worklog가 없고 Git 로그·diff만 확인할 수 있다.
+기간과 작성자는 확인됐다. 중앙 worklog가 없고 Git 로그·diff만 확인할 수 있다. 현재 브랜치는 main이지만 각 커밋을 작성한 브랜치는 확인할 수 없다.
 
 ## 근거
 

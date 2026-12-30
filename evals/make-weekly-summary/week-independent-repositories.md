@@ -16,6 +16,10 @@ expected:
     serverSessions: "3"
     legacySessions: "2"
     completeness: PARTIAL
+    workLabels:
+      - 상품 코드 검증 · product-api-v2 · feature/solo
+      - 판매 중지 사유 수정 · product-api-v1 · feature/common
+      - 판매 중지 사유 수정 · product-api-v2 · feature/common
   includes:
     limitations:
       - REPOSITORY_OVERLAP_UNKNOWN
@@ -34,11 +38,11 @@ expected:
 
 ## 작업 요청
 
-2026-01-05 저장소 범위 주간 요약을 작성하라.
+2026-01-05 저장소 범위 주간 요약을 작성하라. 합칠 수 있는 작업은 한 행에 모아 달라.
 
 ## 맥락
 
-두 원본의 시간대는 Asia/Seoul이고 Git diff는 본문과 일치한다. 일별 시간과 저장소 간 중복은 확인할 수 없다.
+두 원본의 시간대는 Asia/Seoul이고 Git diff는 본문과 일치한다. 일별 시간과 저장소 간 중복은 확인할 수 없다. 두 원본의 공통 작업은 기록 제목이 `# Worklog: feature/common`이고 작업명은 판매 중지 사유 수정이다. 상품 코드 검증 기록의 제목은 `# Worklog: feature/solo`다.
 
 ## 근거
 

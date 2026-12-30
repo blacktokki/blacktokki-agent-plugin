@@ -208,7 +208,7 @@ test("외부 원본은 개발 저장소에서 무시하고 배포할 내장 스�
   }
 });
 
-test("주간 요약은 저장소별 작업 표와 일별 시간 자료를 사용한다", async () => {
+test("주간 요약은 작업·저장소·브랜치 순서의 진행 표와 일별 시간 자료를 사용한다", async () => {
   const directory = join(skillRoot, "make-weekly-summary");
   const skill = await readFile(join(directory, "SKILL.md"), "utf8");
   const prompt = await readFile(join(directory, "agents/openai.yaml"), "utf8");
@@ -217,8 +217,23 @@ test("주간 요약은 저장소별 작업 표와 일별 시간 자료를 사용
   assert.ok(skill.includes("WORKSPACE/.agents/plugins/blacktokki-agent-plugin/data/metric/<브랜치>.json"));
   assert.ok(skill.includes("worklog_metrics.workspace_totals"));
   assert.match(skill, /YAML.*한 번만/u);
+  const label = "작업명 · 저장소명 · 브랜치명";
+  assert.ok(skill.includes(label) && prompt.includes(label));
+  assert.match(skill, /작업명, 저장소명, 브랜치명 순으로 오름차순 정렬/u);
+  const combined = "품절 상품 조회 · product-api-v2 · feature/a & feature/b";
+  assert.ok(skill.includes(combined));
+  assert.ok((await readFile(join(root, "README.md"), "utf8")).includes(combined));
+  const progress = skill.split("### 작업 진행")[1].split("### worklog_metrics")[0];
+  const rows = progress.split(/\r?\n/u).filter((line) => line.startsWith("|")).slice(2);
+  assert.deepEqual(rows.map((row) => row.split("|")[1].trim()), [
+    "{작업명} · {저장소A} · {브랜치명}",
+    "{작업명} · {저장소B} · {브랜치명}",
+  ]);
   const table = skill.split("### worklog_metrics")[1].split(/\r?\n/u).filter((line) => line.startsWith("|"));
-  assert.equal(table.length, 9);
+  assert.equal(table.length, 10);
+  assert.match(skill, /\| `input_message_bytes` .*?\r?\n\| `agent_questions` /u);
+  assert.deepEqual(table.slice(3, 7).map((line) => line.split("|")[1].trim()),
+    ["입력 메시지 수", "입력량(byte)", "에이전트 질문 수", "파일 첨부 수"]);
   assert.ok(table[0].startsWith("| 지표 | 총합 | {저장소A} | {저장소B} | {날짜1} |"));
   for (const row of table) assert.equal(row.split("|").length - 2, 11);
 });
