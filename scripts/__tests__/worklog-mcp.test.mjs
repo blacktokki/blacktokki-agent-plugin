@@ -56,7 +56,7 @@ test("초기 지침과 도구 목록은 경로 조회와 통합 검사만 제공
   assert.equal(start.result.protocolVersion, init.params.protocolVersion);
   assert.deepEqual(start.result.capabilities, { tools: {} });
   assert.ok(start.result.instructions.length <= 250);
-  assert.match(start.result.instructions, /구현 전.*worklog_path.*반례.*물으세요/u);
+  assert.match(start.result.instructions, /구현 전.*재사용.*반복.*worklog_path.*반례.*물으세요/u);
   assert.match(start.result.instructions, /소스.*worklog_path.*worklog_check/u);
   assert.doesNotMatch(start.result.instructions, /worklog_validate/u);
   assert.deepEqual(list.result.tools.map((t) => t.name), ["worklog_path", "worklog_check"]);

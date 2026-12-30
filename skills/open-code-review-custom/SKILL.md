@@ -7,7 +7,7 @@ description: 서버·웹·모바일의 작업 트리·커밋·브랜치·PR 변�
 
 ## 작업 트리 준비
 
-해당 작업 트리에서 이 플러그인을 처음 사용할 때 `node <PLUGIN_ROOT>/scripts/ensure-skills.mjs REPOSITORY --workspace WORKSPACE`를 실행한다. `<PLUGIN_ROOT>`는 이 파일의 실제 디렉터리에서 두 단계 위, `REPOSITORY`는 대상 Git 작업 트리다. 준비 명령은 `npx skills add`로 누락된 스킬만 설치한다. `WORKSPACE`에는 세션을 시작한 루트를 전달한다. Git 관리 밖의 작업공간에서는 그 아래 저장소들이 외부 스킬을 공유한다. 준비 명령이 반환한 경로를 사용한다. 이번 세션에서 이미 준비한 작업 트리는 생략한다.
+이번 세션에서 해당 작업 트리의 외부 스킬을 아직 준비하지 않았다면 `node <PLUGIN_ROOT>/scripts/ensure-skills.mjs REPOSITORY --workspace WORKSPACE`를 실행한다. `<PLUGIN_ROOT>`는 이 파일의 실제 디렉터리에서 두 단계 위, `REPOSITORY`는 대상 Git 작업 트리다. 준비 명령은 `npx skills add`로 누락된 스킬만 설치한다. `WORKSPACE`에는 세션을 시작한 루트를 전달한다. Git 관리 밖의 작업공간에서는 그 아래 저장소들이 외부 스킬을 공유한다. 준비 명령이 반환한 경로를 사용한다.
 
 결과의 `skills`에서 필요한 이름의 `path`로 `SKILL.md`를 읽는다. `installed: false`는 기존 설치를 재사용했다는 뜻이다. 스킬 목록 갱신을 기다릴 필요가 없다. 일부 설치에 실패하면 `errors`를 확인하고 해당 스킬이 필요한 단계에서만 알린다. 준비로 생긴 파일과 `.gitignore` 변경을 제품 변경으로 보고하지 않는다.
 

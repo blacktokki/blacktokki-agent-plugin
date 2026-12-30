@@ -42,7 +42,7 @@ function fixture(t) {
   git("init", "-q", source);
   git("init", "-q", "-b", "main", project);
   // 로컬 기록이나 내려받은 외부 스킬을 임시 Git 원본에 복사하지 않는다.
-  const names = ["make-weekly-summary", "open-code-review-custom", "review-work-approach"];
+  const names = ["commit-title", "make-weekly-summary", "open-code-review-custom", "review-work-approach"];
   for (const path of [".gitattributes", ".agents/plugins/marketplace.json", ".github", "AGENTS.md", "README.md", "docs/decisions", "evals",
     "marketplace.json", "plugin.json", "mcp.json", "package.json", "package-lock.json", "scripts", "rules", ...names.map((name) => "skills/" + name)]) {
     cpSync(join(root, path), join(source, path), { recursive: true });

@@ -9,6 +9,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const skillRoot = join(root, "skills");
 const externalSkills = ["adr-skill", "harness-diagnostics", "open-code-review-delegate", "software-architecture"];
 const builtInSkills = [
+  "commit-title",
   "review-work-approach",
   "open-code-review-custom",
   "make-weekly-summary",
@@ -194,7 +195,7 @@ test("작업 방안 검토는 착수 정책과 설계 및 ADR 스킬을 참조�
   assert.ok(review.includes("`open-code-review-delegate`"));
 });
 
-test("외부 원본은 개발 저장소에서 무시하고 배포할 내장 스킬은 준비 명령을 공유한다", async () => {
+test("외부 원본은 개발 저장소에서 무시하고 커밋 제목 추천은 외부 스킬을 준비하지 않는다", async () => {
   const pins = JSON.parse(await readFile(join(root, "rules/external-skills.json"), "utf8"));
   const exclusions = (await readFile(join(root, ".gitignore"), "utf8")).split(/\r?\n/u);
   assert.deepEqual(Object.keys(pins).sort(), externalSkills);
@@ -204,7 +205,11 @@ test("외부 원본은 개발 저장소에서 무시하고 배포할 내장 스�
   }
   for (const name of builtInSkills) {
     const content = await readFile(join(skillRoot, name, "SKILL.md"), "utf8");
-    assert.ok(content.includes("scripts/ensure-skills.mjs REPOSITORY --workspace WORKSPACE"), name);
+    if (name === "commit-title") {
+      assert.doesNotMatch(content, /ensure-skills\.mjs|npx skills add/u);
+    } else {
+      assert.ok(content.includes("scripts/ensure-skills.mjs REPOSITORY --workspace WORKSPACE"), name);
+    }
   }
 });
 

@@ -18,7 +18,7 @@ const defaultCasesRoot = join(pluginRoot, "evals");
 const MAX_CASES = 64;
 const ORIGINS = new Set(["synthetic", "sanitized-user-feedback"]);
 const ASSERTION_TYPES = new Set(["equals", "includes", "contains", "excludes"]);
-const BUILTIN_SKILLS = ["open-code-review-custom", "review-work-approach", "make-weekly-summary"];
+const BUILTIN_SKILLS = ["open-code-review-custom", "review-work-approach", "make-weekly-summary", "commit-title"];
 
 const TAXONOMY = {
   version: 1,

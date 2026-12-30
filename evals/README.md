@@ -30,7 +30,7 @@ node scripts/evaluate-harness.mjs score week-uncommitted-not-deployed /tmp/candi
 
 | 대상 폴더 | 분류 기준 |
 | --- | --- |
-| `make-weekly-summary`, `open-code-review-custom`, `review-work-approach` | [평가 도구](../scripts/evaluate-harness.mjs)에 등록된 내장 스킬의 판단 |
+| `commit-title`, `make-weekly-summary`, `open-code-review-custom`, `review-work-approach` | [평가 도구](../scripts/evaluate-harness.mjs)에 등록된 내장 스킬의 판단 |
 | `write-worklog` | [MCP 설정](../mcp.json)의 `mcpServers`에 등록된 서버의 지침과 도구 사용 |
 | `unclassified` | 특정 스킬이나 MCP에 귀속되지 않는 공통 지침 |
 

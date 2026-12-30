@@ -2,15 +2,15 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "blacktokki-agent-plugin",
   "version": "1.1.0",
-  "description": "Git 작업 트리에서 구현 방안을 비교하고 변경 코드를 리뷰하며 주간 작업 내역을 요약합니다.",
+  "description": "Git 작업 트리에서 구현 방안을 비교하고 변경 코드를 리뷰하며 커밋 제목을 추천하고 주간 작업 내역을 요약합니다.",
   "author": { "name": "Blacktokki" },
   "repository": "https://github.com/blacktokki/blacktokki-agent-plugin",
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "Blacktokki Agent Plugin",
-        "shortDescription": "작업 방안 검토, 코드 리뷰와 주간 요약을 지원합니다.",
-        "longDescription": "현재 코드와 테스트로 구현 대안을 비교하고 기본 브랜치와 대조해 회귀를 찾습니다. 주간 요약은 작업 기록과 Git 이력을 대조해 작성합니다.",
+        "shortDescription": "작업 방안 검토, 코드 리뷰, 커밋 제목 추천과 주간 요약을 지원합니다.",
+        "longDescription": "현재 코드와 테스트로 구현 대안을 비교하고 기본 브랜치와 대조해 회귀를 찾습니다. 변경 내용과 저장소 관례에 맞는 커밋 제목을 추천합니다. 주간 요약은 작업 기록과 Git 이력을 대조해 작성합니다.",
         "developerName": "Blacktokki",
         "category": "Productivity",
         "capabilities": ["Read", "Write"],

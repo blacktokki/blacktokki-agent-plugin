@@ -9,7 +9,7 @@ import manifest from "../plugin.json" with { type: "json" };
 import { WORKLOG_DIRECTION_GUIDANCE, WORKLOG_LINK_GUIDANCE, worklogTarget, checkWorklogCoverage } from "./worklog.mjs";
 
 const versions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-const instructions = "구현 전 중요한 선택이 남으면 worklog_path로 관련 기록을 찾아 전제와 반례를 확인하고 필요한 것만 물으세요. " +
+const instructions = "구현 전 재사용부터 검토하세요. 반복 문제나 주요 선택은 worklog_path로 전제와 반례를 확인해 필요한 것만 물으세요. " +
   "소스·테스트·스크립트를 직접 수정하면 완료 전 저장소별 worklog_path 양식에 변경과 검증 결과를 적고 확정한 질답만 요약하세요. worklog_check로 누락을 검사해 실패·생략 사유와 함께 알리세요. " +
   "workspace는 세션 시작 폴더로 유지하세요. 읽기 전용·detached HEAD는 기록을 생략하세요.";
 

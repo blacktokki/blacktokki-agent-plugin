@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blacktokki 커밋 제목 추천"
+  short_description: "Git 변경 내용과 저장소 관례에 맞는 커밋 제목 한 줄을 제안합니다."
+  default_prompt: "$commit-title 현재 변경에 어울리는 짧은 커밋 제목을 추천해 줘."
